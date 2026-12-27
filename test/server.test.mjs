@@ -4,7 +4,7 @@ let ipn = 0, clock = null; const T = () => clock ?? Date.now(); const ip = () =>
 const call = (u, f, a = {}, now = T()) => api({ f, tok: u?.tok, ...a }, u?.ip || 'x', now);
 const PW = 'lunghissima1', key = n => n.normalize('NFKC').toLowerCase().replace(/[ _.'-]/g, '');
 let un = 0; const signup = async (name, pw = PW) => { if (name) await sql`delete from app.players where username = ${key(name)}`; return api({ f: 'signup', name: name || 'V' + (Date.now() % 1e8).toString(36) + un++, pw, av: { m: 'sport' } }, ip()); };
-const user = async name => { const r = await signup(name), u = { ip: ip() }; assert.ok(r.tok, JSON.stringify(r)); u.tok = r.tok; u.me = r.me; return u; };
+const user = async (name, nuovo) => { const r = await signup(name), u = { ip: ip() }; assert.ok(r.tok, JSON.stringify(r)); u.tok = r.tok; u.me = r.me; if (!nuovo) await call(u, 'seen'); return u; };
 const Q = async id => (await sql`select o from app.questions where id = ${id}`)[0].o[0];
 
 test('registrazione: nome unico, suggerimenti, accesso, cambio nome e sessioni', async () => {
@@ -109,4 +109,21 @@ test('schermo grande che torna: riprende a condurre, non diventa giocatore', asy
   await sql`update app.rooms set state = jsonb_set(state, '{tvAt}', '1') where code = ${code}`; let r = await call(a, 'state', { code }); assert.equal(r.v.screen, false); assert.equal(r.v.host, r.pid);
   r = await call(tv, 'state', { code }); assert.ok(!r.err, r.err); assert.equal(r.v.screen, true); assert.equal(r.m, null); assert.equal(r.v.host, r.pid); assert.equal(r.v.players.length, 1);
   await call(tv, 'leave', { code }); r = await call(a, 'state', { code }); assert.equal(r.v.screen, false); r = await call(tv, 'join', { code }); assert.equal(r.v.screen, true); assert.equal(r.v.players.length, 1);
+});
+
+test('video introduttivo: una volta sola, sullo schermo grande, per tutti', async () => {
+  const novel = await user(null, true); assert.ok(!novel.me.intro); assert.equal((await call(novel, 'seen')).me.intro, 1); assert.equal((await call(novel, 'me')).me.intro, 1);
+  const [tv, a, b] = await Promise.all([user(), user(null, true), user()]), t0 = Date.now(), { code } = await call(tv, 'create', { mode: 'classic', opts: { screen: true, wheel: false } }, t0); await call(a, 'join', { code }, t0); await call(b, 'join', { code }, t0);
+  assert.ok((await call(a, 'act', { code, a: { t: 'start' } }, t0)).err); let r = await call(tv, 'act', { code, a: { t: 'start' } }, t0); assert.ok(!r.err, r.err); assert.equal(r.v.phase, 'lobby'); assert.equal(r.v.video.at, t0); assert.ok(r.v.video.end - t0 > 26500);
+  r = await call(tv, 'act', { code, a: { t: 'start' } }, t0 + 900); assert.equal(r.v.phase, 'lobby', 'la conferma ripetuta non salta il video'); assert.ok((await call(a, 'act', { code, a: { t: 'via' } }, t0 + 1000)).err, 'dal telefono non si salta'); assert.ok((await call(b, 'state', { code }, t0 + 1000)).v.video);
+  const [x, y] = await Promise.all([call(tv, 'act', { code, a: { t: 'via' } }, t0 + 5000), call(tv, 'act', { code, a: { t: 'via' } }, t0 + 5000)]); assert.equal(x.v.phase, 'intro'); assert.equal(y.v.phase, 'intro'); assert.equal(y.v.no, 1); assert.ok(!x.v.video); assert.equal((await call(a, 'me')).me.intro, 1);
+  await call(tv, 'act', { code, a: { t: 'end' } }, t0 + 6000); await call(tv, 'act', { code, a: { t: 'again' } }, t0 + 7000); r = await call(tv, 'act', { code, a: { t: 'start' } }, t0 + 8000); assert.equal(r.v.phase, 'intro', 'la seconda volta si parte subito');
+});
+test('video introduttivo: finisce da solo, telefono spento, schermo che esce, squadre incomplete', async () => {
+  const mk = async (mode = 'classic', opts = {}) => { const [tv, a, b] = await Promise.all([user(), user(null, true), user()]), t0 = Date.now(), { code } = await call(tv, 'create', { mode, opts: { screen: true, wheel: false, ...opts } }, t0); await call(a, 'join', { code }, t0); await call(b, 'join', { code }, t0); return { tv, a, b, t0, code }; };
+  let g = await mk(), r = await call(g.tv, 'act', { code: g.code, a: { t: 'start' } }, g.t0 + 20000), end = r.v.video.end; await call(g.tv, 'state', { code: g.code }, end - 9000); r = await call(g.tv, 'state', { code: g.code }, end + 50); assert.equal(r.v.phase, 'intro'); assert.equal(r.v.players.length, 2, 'chi ha il telefono spento durante il video resta in gioco');
+  g = await mk(); await call(g.tv, 'act', { code: g.code, a: { t: 'start' } }, g.t0); await call(g.tv, 'leave', { code: g.code }, g.t0 + 3000); r = await call(g.a, 'state', { code: g.code }, g.t0 + 3100); assert.equal(r.v.phase, 'lobby'); assert.ok(!r.v.video); assert.equal(r.v.screen, false); r = await call(g.a, 'state', { code: g.code }, g.t0 + 40000); assert.equal(r.v.phase, 'lobby', 'non parte da sola');
+  g = await mk('teams', { nteams: 2 }); await call(g.tv, 'act', { code: g.code, a: { t: 'start' } }, g.t0); assert.ok((await call(g.tv, 'state', { code: g.code }, g.t0 + 100)).v.video); await call(g.a, 'leave', { code: g.code }, g.t0 + 2000); r = await call(g.tv, 'act', { code: g.code, a: { t: 'via' } }, g.t0 + 4000); assert.ok(r.err); assert.equal(r.v.phase, 'lobby'); assert.ok(!r.v.video);
+  const [tv, s] = await Promise.all([user(null, true), user(null, true)]), c = await call(tv, 'create', { mode: 'teams', opts: { screen: true, nteams: 2 } }); await call(s, 'join', { code: c.code }); r = await call(tv, 'act', { code: c.code, a: { t: 'start' } }); assert.ok(r.err, 'niente video se non si può cominciare'); assert.ok(!r.v.video);
+  const [h, k] = await Promise.all([user(null, true), user(null, true)]), d = await call(h, 'create', { mode: 'classic' }); await call(k, 'join', { code: d.code }); r = await call(h, 'act', { code: d.code, a: { t: 'start' } }); assert.equal(r.v.phase, 'intro', 'senza schermo grande si parte subito');
 });

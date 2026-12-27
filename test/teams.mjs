@@ -3,7 +3,7 @@ import { chromium, errors, enter } from './lib.mjs';
 const U = process.env.URL || 'http://localhost:8787/', SQ = +process.env.SQ || 3, N = +process.env.N || 5, TV = !!process.env.TV, D = process.env.SHOT, remote = !U.includes('localhost');
 const px = process.env.HTTPS_PROXY, b = await chromium.launch(remote && px ? { proxy: { server: px } } : {}), t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
 const SZ = [[390, 844], [360, 640], [412, 915], [320, 568], [430, 932], [375, 667]], nm = ['Anna', 'Bruno', 'Carla', 'Dario', 'Elena', 'Fabio', 'Gaia', 'Hugo', 'Irene'];
-const phone = async (i, url = U, [w, h] = SZ[i % 6]) => { const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: w < 700, deviceScaleFactor: 1.5 }), p = await c.newPage(); p.er = errors(p); p.setDefaultTimeout(20000); await p.goto(url); await p.locator('.pick button').nth(Math.abs(i) % 10).click(); p.nm = await enter(p, i < 0 ? 'Schermo' : nm[i]); return p; };
+const phone = async (i, url = U, [w, h] = SZ[i % 6]) => { const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: w < 700, deviceScaleFactor: 1.5 }), p = await c.newPage(); p.er = errors(p); p.setDefaultTimeout(20000); await p.goto(url); await p.locator('.pick button').nth(Math.abs(i) % 10).click(); p.nm = await enter(p, i < 0 ? 'Schermo' : nm[i], !url.includes('#')); return p; };
 const shot = (p, n) => D && p.screenshot({ path: `${D}/${n}.png` }), must = (x, m) => { if (!x) { console.log('NO  ', m); process.exitCode = 1; } else log('ok  ', m); };
 const ph = p => p.evaluate(() => document.querySelector('.game')?.className.match(/ph-(\w+)/)?.[1]);
 const h = await phone(TV ? -1 : 0, U, TV ? [1280, 720] : undefined); await h.waitForTimeout(1500); await shot(h, 'home');
@@ -15,7 +15,12 @@ const cnt = p => p.$$eval('.tcol', e => e.map(x => x.querySelectorAll('li:not(.e
 // l'ultimo telefono cambia squadra e tutti lo vedono (con posti contati prima si libera un posto)
 if (!process.env.SZ) { const L = ps[N - 1]; await L.waitForTimeout(500); const cur = await L.$$eval('.tcol', e => e.findIndex(x => x.classList.contains('mine'))), to = (cur + 1) % SQ; await L.locator('.thead').nth(to).click(); await L.waitForSelector(`.tcol:nth-child(${to + 1}).mine`); await h.waitForFunction(([i, n]) => document.querySelectorAll('.tcol')[i].textContent.includes(n), [to, nm[N - 1]]); must(true, 'cambio squadra visto dal capocomico'); } await h.click('text=Mescola le squadre'); await h.waitForTimeout(1500); must(Math.max(...await cnt(h)) - Math.min(...await cnt(h)) <= 1, 'mescolate: ' + await cnt(h));
 await h.evaluate(() => document.querySelector('.game>section').scrollTo(0, 0)); await shot(h, 'lobby'); if (ps[1] !== h) await shot(ps[1], 'lobby2'); await h.evaluate(() => document.querySelector('.cats').scrollIntoView()); await h.waitForTimeout(500); await shot(h, 'categorie');
-await h.click('fieldset:has(legend:text-is("Domande")) button:text-is("6")'); await h.click('text=Via al sipario'); await h.waitForSelector('.ph-lobby', { state: 'detached' });
+await h.click('fieldset:has(legend:text-is("Domande")) button:text-is("6")'); await h.click('text=Via al sipario');
+if (TV) { // i telefoni entrano con l'invito, quindi non hanno ancora visto il video. FILM=intero lo guarda tutto, altrimenti si salta
+  await h.waitForSelector('.film', { timeout: 8000 }); await Promise.all(ps.map(p => p.waitForSelector('.watch', { timeout: 8000 }))); must(true, 'video sullo schermo, telefoni in attesa'); await h.waitForTimeout(4000); await shot(h, 'tvfilm'); await shot(ps[0], 'attesa'); must(await h.evaluate(() => { const v = document.querySelector('.film video'); return !v.paused && v.currentTime > 2 && !v.muted; }), 'il video va, con audio'); must(!(await Promise.all(ps.map(p => p.locator('video').count()))).some(Boolean), 'nessun video sui telefoni');
+  if (process.env.FILM !== 'intero') await h.click('text=Salta');
+}
+await h.waitForSelector('.ph-lobby', { state: 'detached', timeout: 40000 });
 const all = TV ? [h, ...ps] : ps; let seen = '', q = 0, rev = 0, bad = 0, lag = []; const end = Date.now() + 200000;
 while (Date.now() < end) {
   const s = await ph(h); if (s === 'podium') break;

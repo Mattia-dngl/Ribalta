@@ -73,6 +73,12 @@ export function leave(s, id, now) {
   fixHost(s, now);
 }
 
+// ---- Video introduttivo sullo schermo grande: la stanza resta in attesa finché finisce, si salta o scade il tempo ----
+export const FILM = 26500;
+export function roll(s, now) { s.video = { at: now, end: now + FILM + 6500 }; s.end = s.video.end; }
+/** Fine del video. Chi era presente all'inizio resta in gioco anche se nel frattempo il telefono si è spento. */
+export function unroll(s) { for (const p of live(s)) p.seen = Math.max(p.seen, s.video.at); s.video = null; s.end = 0; }
+
 // ---- Scaletta e domande ----
 function playlist(s, R) {
   const n = s.rounds, m = s.mode, solo = live(s).length < 2;
@@ -112,13 +118,18 @@ export function pickDeck(pool, s, seen = [], R = Math.random) {
   return out;
 }
 
-export function start(s, deck, now, R = Math.random) {
+/** Si può cominciare? Restituisce il motivo se manca qualcosa. */
+export function ready(s, now) {
   // Chi è sparito dalla sala d'attesa non parte: non deve pesare sulla squadra
   const gone = live(s).filter(p => !p.bot && now - p.seen > 45000 && p.id !== s.host); for (const p of gone) delete s.players[p.id];
   if (s.mode === 'duel' && live(s).length !== 2) return 'Servono due giocatori';
   if (live(s).length < MODES[s.mode].min) return 'Servono almeno ' + MODES[s.mode].min + ' giocatori';
   if (s.mode === 'teams' && new Set(live(s).map(p => p.team)).size < 2) return 'Servono almeno due squadre con giocatori';
   if (sized(s)) { const n = maxOf(s) - live(s).length; if (n > 0) return gone.length ? 'Qualcuno è assente: toglilo dalla stanza o aspettalo' : n === 1 ? 'Manca ancora un giocatore' : `Mancano ancora ${n} giocatori`; if (count(s).some(x => x !== s.tsize)) return 'Le squadre non sono pari'; }
+  return null;
+}
+export function start(s, deck, now, R = Math.random) {
+  const no = ready(s, now); if (no) return no;
   if (!deck.length) return 'Nessuna domanda disponibile';
   for (const id in s.players) if (s.players[id].left) delete s.players[id]; else Object.assign(s.players[id], fresh());
   Object.assign(s, { no: s.no + 1, deck, plan: playlist(s, R).slice(0, deck.length), i: -1, mods: {}, n0: live(s).length, h0: humans(s).length, last: null, wh: null, done: false, half: null, spun: [], fin: null, cut: false, out: {}, adj: [0, 0, 0, 0], tin: s.mode === 'teams' ? [...new Set(live(s).map(p => p.team))] : null });
@@ -399,7 +410,7 @@ const fogText = (s, now) => {
 export function view(s, now, pad = false) {
   const v = { code: s.code, v: s.v, no: s.no, now, phase: s.phase, at: s.at, end: s.end, host: s.host, mode: s.mode, rounds: s.plan ? s.plan.length : s.rounds, setR: s.rounds, wheel: s.wheel, cats: s.cats, diff: s.diff, nteams: s.nteams, tsize: s.tsize || 0, max: maxOf(s), screen: s.screen, pub: s.pub, hold: s.hold, i: s.i, type: s.type, mods: s.mods, emo: s.emo };
   v.players = list(s).map(p => ({ id: p.id, name: p.name, av: p.av, bot: p.bot, team: p.team, score: p.score, streak: p.streak, ok: p.ok, tot: p.tot, best: p.best, alive: p.alive, rib: p.rib, left: p.left, away: !p.bot && now - p.seen > T.away }));
-  if (s.phase === 'lobby') return v;
+  if (s.phase === 'lobby') { if (s.video) v.video = s.video; return v; }
   if (s.done && s.cut && s.short) v.short = true;
   v.rank = ranking(s); if (s.mode === 'teams') v.teams = teamScores(s);
   if (s.phase === 'wheel') v.wh = s.wh;

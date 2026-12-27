@@ -5,6 +5,7 @@ import { Btn, Ava, Seg, toast } from './ui.jsx';
 import { Icon, Masc } from './mascots.jsx';
 import { play } from './sound.js';
 import { call, db } from './rooms.js';
+import { prime } from './film.jsx';
 export const joinUrl = code => location.href.split('#')[0] + '#g-' + code;
 function QR({ t }) { const q = qrcode(0, 'M'); q.addData(t); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; return <svg class="qr" viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label="Codice QR per entrare"><rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" /><path d={d} fill="#17122B" /></svg>; }
 /** Le categorie, ognuna con la sua mascotte. */
@@ -51,5 +52,5 @@ export function Lobby({ room, share }) {
     {!v.pub && <details open={host}><summary>{M.n}: {host ? 'cambia le regole' : 'regole scelte'}</summary>
       <label class="sel">Modalità<select id="lobby-mode" disabled={!host} value={v.mode} onChange={e => act({ t: 'opts', o: { mode: e.currentTarget.value } })}>{Object.keys(MODES).filter(k => !(v.screen && MODES[k].noScreen)).map(k => <option key={k} value={k}>{MODES[k].n}</option>)}</select></label><p>{M.d}</p>
       <OptionsForm disabled={!host} o={{ mode: v.mode, rounds: v.setR, cats: v.cats, diff: v.diff, wheel: v.wheel, nteams: v.nteams, tsize: v.tsize }} set={o => act({ t: 'opts', o })} /></details>}
-    <div class="foot">{host ? <Btn k={'pri big' + (few ? ' few' : '')} icon="play" disabled={few || busy} onClick={async () => { setBusy(true); await act({ t: 'start' }); setBusy(false); }}>{miss > 0 ? miss === 1 ? 'Manca ancora un giocatore' : `Mancano ancora ${miss} giocatori` : lone ? 'Servono almeno due squadre' : few ? M.min === 1 ? 'Serve almeno un giocatore' : `Servono almeno ${M.min} giocatori` : 'Via al sipario'}</Btn> : <p class="wait">{v.pub ? '' : 'Aspettiamo che il capocomico dia il via…'}</p>}</div></section>;
+    <div class="foot">{host ? <Btn k={'pri big' + (few ? ' few' : '')} icon="play" disabled={few || busy} onClick={async () => { if (v.screen) prime(true); setBusy(true); await act({ t: 'start' }); setBusy(false); }}>{miss > 0 ? miss === 1 ? 'Manca ancora un giocatore' : `Mancano ancora ${miss} giocatori` : lone ? 'Servono almeno due squadre' : few ? M.min === 1 ? 'Serve almeno un giocatore' : `Servono almeno ${M.min} giocatori` : 'Via al sipario'}</Btn> : <p class="wait">{v.pub ? '' : 'Aspettiamo che il capocomico dia il via…'}</p>}</div></section>;
 }

@@ -4,6 +4,7 @@ import { Masc, warm, Icon, Shape, Coin } from './mascots.jsx';
 import { topModal, Btn, Ava, Lights, Modal, Confetti, Count, lastSeen, forget, remember, fmt, toast, Bar } from './ui.jsx';
 import { play, buzz, music } from './sound.js';
 import { Lobby } from './lobby.jsx';
+import { ScreenFilm, Watch } from './film.jsx';
 
 export function Game({ room, exit, share }) {
   const [, f] = useState(0), [ask, setAsk] = useState(false);
@@ -28,6 +29,7 @@ export function Game({ room, exit, share }) {
   const sc = me && (v.phase === 'wheel' && room.now() - v.at < 3450 ? me.score - (v.wh.d[me.id] || 0) : me.score), alone = v.players.filter(p => !p.bot && !p.left).length === 1;
   let body;
   if (room.gone && v.phase !== 'podium') body = <Blank t={room.gone} exit={exit} />;
+  else if (v.phase === 'lobby' && v.video && v.screen) body = tv ? <ScreenFilm key="film" room={room} /> : <Watch me={me} />;
   else if (v.phase === 'lobby') body = <Lobby room={room} share={share} />;
   else if (v.phase === 'intro') body = <Intro key={key} room={room} me={me} tv={tv} />;
   else if (v.phase === 'question') body = v.hold && room.turn?.st === 'hand' ? <Hand key={key + room.turn.id} room={room} me={me} /> : <Question key={key + room.me} room={room} me={me} tv={tv} />;

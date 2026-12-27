@@ -15,7 +15,7 @@ const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, num =
 function fixProfile(p) {
   if (!p || typeof p !== 'object' || !cleanName(p.name)) return null;
   const n = newProfile(cleanName(p.name)), st = obj(p.st), day = obj(p.day);
-  n.xp = num(p.xp); n.coins = num(p.coins, 100); n.code = p.code; n.user = p.user;
+  n.xp = num(p.xp); n.coins = num(p.coins, 100); n.code = p.code; n.user = p.user; if (p.intro) n.intro = 1;
   n.own = (Array.isArray(p.own) ? p.own : []).filter(x => typeof x === 'string'); n.badges = (Array.isArray(p.badges) ? p.badges : []).filter(b => BADGES[b]);
   for (const k in n.st) if (typeof n.st[k] === 'number') n.st[k] = num(st[k]);
   for (const c in obj(st.cat)) if (CATS[c] && Array.isArray(st.cat[c])) n.st.cat[c] = [num(st.cat[c][0]), num(st.cat[c][1])];
@@ -29,7 +29,7 @@ const read = () => {
   const set = obj(x.set), d = { set: { sfx: set.sfx !== false, music: set.music !== false, calm: !!set.calm }, seen: (Array.isArray(x.seen) ? x.seen : []).filter(i => typeof i === 'string' || typeof i === 'number'), recs: {}, p: fixProfile(x.p) };
   for (const k in obj(x.recs)) if (MODES[k]) d.recs[k] = num(x.recs[k]);
   d.done = (Array.isArray(x.done) ? x.done : []).filter(i => typeof i === 'string').slice(-20);
-  d.sid = typeof x.sid === 'string' ? x.sid : Math.random().toString(36).slice(2); d.tok = typeof x.tok === 'string' ? x.tok : null; d.room = typeof x.room === 'string' ? x.room : null; d.join = typeof x.join === 'string' && /^[A-Z0-9]{4}$/.test(x.join) ? x.join : null; d.known = typeof x.known === 'string' ? cleanName(x.known) : '';
+  d.sid = typeof x.sid === 'string' ? x.sid : Math.random().toString(36).slice(2); d.tok = typeof x.tok === 'string' ? x.tok : null; d.room = typeof x.room === 'string' ? x.room : null; d.join = typeof x.join === 'string' && /^[A-Z0-9]{4}$/.test(x.join) ? x.join : null; d.film = typeof x.film === 'string' ? x.film : ''; d.known = typeof x.known === 'string' ? cleanName(x.known) : '';
   if (Array.isArray(x.names) && x.names.every(n => n && CATS[n.m])) d.names = x.names.map(n => ({ name: cleanName(n.name), m: n.m }));
   const g = x.game; if (g && g.s && g.s.players && MODES[g.s.mode] && Array.isArray(g.humans) && g.humans.length && g.humans.every(h => g.s.players[h]) && Array.isArray(g.s.deck) && Array.isArray(g.s.plan) && Number.isFinite(g.t) && Date.now() - g.w < 216e5) d.game = g;
   return d;
@@ -43,7 +43,7 @@ export const roll = () => { if (!online && db.p && db.p.day.d !== today()) { rol
 
 // ---- Profilo: sul dispositivo (artefatto) o sul server (versione online) ----
 const local = {
-  me: () => {}, save: a => { if (a.name) db.p.name = cleanName(a.name) || db.p.name; if (a.av) setAvatar(db.p, a.av); },
+  me: () => {}, seen: () => { db.p.intro = 1; }, save: a => { if (a.name) db.p.name = cleanName(a.name) || db.p.name; if (a.av) setAvatar(db.p, a.av); },
   buy: a => buy(db.p, a.kind, a.id), mission: a => { claimMission(db.p, a.id); }, daily: () => { claimDaily(db.p, today()); },
 };
 const wait = ms => new Promise(r => setTimeout(r, ms));

@@ -56,6 +56,13 @@ export function makeApi(sql) {
     if (hu.length) await t`update app.players set seenq = (select coalesce(jsonb_agg(x), '[]') from (select x from jsonb_array_elements(${t.json(ids)}::jsonb || seenq) with ordinality e(x, i) order by i limit 300) y) where id in ${t(hu)}`;
     return null;
   }
+  // Il video introduttivo va sullo schermo grande solo se qualcuno dei presenti non l'ha mai visto
+  const crew = s => [...new Set([...E.list(s).filter(p => !p.bot && !p.left).map(p => p.id), s.tv].filter(Boolean))].sort();
+  const unseen = async (t, s) => (await t`select 1 from app.players where id in ${t(crew(s))} and profile->>'intro' is null limit 1`).length > 0;
+  async function curtain(t, s, now) {
+    const ids = crew(s); E.unroll(s); if (ids.length) { await t`select 1 from app.players where id in ${t(ids)} order by id for update`; await t`update app.players set profile = jsonb_set(profile, '{intro}', '1') where id in ${t(ids)}`; }
+    return begin(t, s, now);
+  }
   async function settle(t, s) {
     if (s.phase !== 'podium' || s.awNo === s.no) return; s.awNo = s.no; s.aw = {};
     for (const p of E.list(s).filter(p => !p.bot && (!p.left || p.tot)).sort((a, b) => a.id < b.id ? -1 : 1)) { // chi ha abbandonato ha perso: la sua serie di vittorie finisce
@@ -77,7 +84,8 @@ export function makeApi(sql) {
       if (member && (!s.players[pid] || s.players[pid].left) && !(s.screen && s.tv === pid)) { if (ch) await save(t, s, true); return { err: 'Non sei più in questa stanza', gone: true }; }
       const me = s.players[pid], idle = me && now - me.seen > 4000; let tvIdle = false; if (me) me.seen = now; else if (s.tv === pid) tvIdle = true;
       const h0 = s.host; E.fixHost(s, now); if (s.host !== h0) ch = true;
-      if (s.phase === 'lobby') { if (s.pub && s.end && now >= s.end) { s.end = 0; await begin(t, s, now); ch = true; } } else for (let i = 0; i < 4 && E.tick(s, now, R); i++) ch = true;
+      if (s.video && !s.screen) { E.unroll(s); ch = true; } // lo schermo se n'è andato: si torna in sala d'attesa
+      if (s.phase === 'lobby') { if (s.video && now >= s.video.end) { await curtain(t, s, now); ch = true; } if (s.pub && s.end && now >= s.end) { s.end = 0; await begin(t, s, now); ch = true; } } else for (let i = 0; i < 4 && E.tick(s, now, R); i++) ch = true;
       const res = await fn(s, t, now);
       if (res?.ch) ch = true; await settle(t, s);
       const got = E.delivered(s, pid, now);
@@ -135,6 +143,7 @@ export function makeApi(sql) {
     },
     async logout(b) { await sql`delete from app.sessions where hash = ${await sha(String(b.tok))}`; return {}; },
     me: (_, p) => edit(p.id, () => {}),
+    seen: (_, p) => edit(p.id, x => { x.profile.intro = 1; }), // ha visto o saltato il video introduttivo
     async save(b, p) {
       const n = b.name !== undefined ? cleanName(b.name) : null; if (n !== null && !key(n)) throw new Fail('Scegli un altro nome');
       if (n) try { await sql`update app.players set username = ${key(n)} where id = ${p.id}`; } catch (e) { if (e.code === '23505') throw new Fail('Nome già preso', { ideas: await ideas(n) }); throw e; }
@@ -165,7 +174,8 @@ export function makeApi(sql) {
     state: (b, p, _, now) => room(b.code, p.id, now, () => {}),
     act: (b, p, _, now) => room(b.code, p.id, now, async (s, t, now) => {
       const a = b.a && typeof b.a === 'object' ? b.a : {}; for (const k in a) if (k !== 'o' && a[k] && typeof a[k] === 'object') return { out: { err: 'Richiesta non valida' } };
-      if (a.t === 'start') { if (s.host !== p.id) return { out: { err: 'Può farlo solo chi ha creato la stanza' } }; if (s.phase !== 'lobby') return s.phase === 'podium' ? { out: { err: 'Partita finita' } } : {}; /* conferma persa: è già partita */ s.end = 0; const e = await begin(t, s, now); return e ? { out: { err: e } } : { ch: true }; }
+      if (a.t === 'start') { if (s.host !== p.id) return { out: { err: 'Può farlo solo chi ha creato la stanza' } }; if (s.phase !== 'lobby') return s.phase === 'podium' ? { out: { err: 'Partita finita' } } : {}; /* conferma persa: è già partita */ if (s.video) return {}; if (s.screen && await unseen(t, s)) { const no = E.ready(s, now); if (no) return { ch: true, out: { err: no } }; E.roll(s, now); return { ch: true }; } s.end = 0; const e = await begin(t, s, now); return e ? { out: { err: e } } : { ch: true }; }
+      if (a.t === 'via') { if (!s.video) return {}; if (s.host !== p.id) return { out: { err: 'Può farlo solo lo schermo' } }; const e = await curtain(t, s, now); return e ? { ch: true, out: { err: e } } : { ch: true }; }
       if (a.t === 'close') { if (s.host !== p.id || s.pub) return { out: { err: 'Può farlo solo chi ha creato la stanza' } }; if (!['lobby', 'podium'].includes(s.phase)) return { out: { err: 'Prima termina la partita' } }; await settle(t, s); s.phase = 'closed'; return { ch: true }; }
       delete a.ms; const r = E.act(s, p.id, a, now, R); if (r.err !== undefined) return { out: { err: r.err } }; sweep(s, now); return { ch: a.t !== 'ping', out: r.r ? { r: r.r } : {} };
     }),

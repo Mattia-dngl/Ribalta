@@ -12,6 +12,7 @@ import { call, db, saveDb, wipe, watch, roll, online, today, LocalRoom, OnlineRo
 import { Game } from './game.jsx';
 import { OptionsForm, sizes } from './lobby.jsx';
 import { TEAMS } from './meta.js';
+import { Film, prime } from './film.jsx';
 
 Object.assign(audio, { sfx: db.set.sfx, music: db.set.music });
 addEventListener('pointerdown', unlock, { capture: true }); addEventListener('keydown', unlock, { capture: true });
@@ -19,16 +20,23 @@ const shuffle = a => a.map(x => [Math.random(), x]).sort((x, y) => x[0] - y[0]).
 
 function App() {
   const [scr, setScr] = useState([{ n: 'home' }]), [room, setRoom] = useState(null), [, tick] = useState(0), [shut, setShut] = useState(true), [sharing, setSharing] = useState(null), [busy, setBusy] = useState(false);
-  const cur = scr[scr.length - 1], p = db.p, [old, setOld] = useState(null);
+  const cur = scr[scr.length - 1], p = db.p, [old, setOld] = useState(null), [film, setFilm] = useState(false), now = useRef(); now.current = { room, n: cur.n, len: scr.length };
+  // Il video si vede una volta sola, subito dopo l'accesso. Chi arriva con un invito entra prima in partita
+  const touched = useRef(false), entered = boot => {
+    if (db.p && !db.p.intro && db.film && db.film === db.p.user) { db.p.intro = 1; call('seen'); } // la conferma si era persa in rete
+    const n = now.current, free = boot !== true || (!touched.current && n.n === 'home' && n.len === 1); // non interrompe chi sta già navigando o deve rientrare in partita
+    if (db.p && !db.p.intro && !db.join && !db.room && !n.room && free) setFilm(true); re();
+  }, showFilm = () => { prime(); setFilm(true); };
+  const filmEnd = ok => { setFilm(false); if (ok && db.p && !db.p.intro) { db.p.intro = 1; db.film = db.p.user; saveDb(); call('seen').then(re); } };
   // Come in partita: un doppio tocco non deve premere ciò che compare nella schermata dopo
-  const sk = cur.n + scr.length + !!room, fresh = useRef({ k: sk, t: -1e9 }), viaNav = useRef(false); if (fresh.current.k !== sk) { fresh.current = { k: sk, t: viaNav.current ? -1e9 : performance.now() }; viaNav.current = false; }
+  const sk = cur.n + scr.length + !!room + film, fresh = useRef({ k: sk, t: -1e9 }), viaNav = useRef(false); if (fresh.current.k !== sk) { fresh.current = { k: sk, t: viaNav.current ? -1e9 : performance.now() }; viaNav.current = false; }
   const guard = e => { if (performance.now() - fresh.current.t < 320) { e.stopPropagation(); e.preventDefault(); } };
   const go = (n, x = {}) => { setScr(s => [...s, { n, ...x }]); document.querySelector('.scr')?.scrollTo(0, 0); };
   const back = () => setScr(s => s.length > 1 ? s.slice(0, -1) : s), tab = n => setScr([{ n }]);
   const re = () => tick(x => x + 1);
   const api = async (f, a) => { const r = await call(f, a); if (r.err) toast(r.err); re(); return r; };
   const share = async (text, url) => { const t = text + (url ? '\n' + url : online ? '\n' + location.href.split('#')[0] : ''); try { if (online && navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e?.name === 'AbortError') return; } try { await navigator.clipboard.writeText(t); toast('Copiato: incollalo dove vuoi'); } catch { setSharing(t); } };
-  const exit = () => { if (room && !room.local) call('leave', { code: room.code }); room?.close(); setRoom(null); setScr([{ n: 'home' }]); };
+  const exit = () => { if (room && !room.local) call('leave', { code: room.code }).then(() => call('me')).then(re); /* premi appena vinti */ room?.close(); setRoom(null); setScr([{ n: 'home' }]); };
   const openRoom = async (f, a) => { if (busy) return; setBusy(true); const r = await api(f, a); setBusy(false); if (r.v) setRoom(new OnlineRoom(r)); else if (r.gone && a.code === db.room) { db.room = null; saveDb(); re(); } return r; };
   // L'invito resta in memoria finché non si entra davvero: se cade la rete non si perde
   const invited = async () => { const code = db.join, r = await openRoom('join', { code }); if (r && !r.net && db.join === code) { db.join = null; saveDb(); re(); } };
@@ -38,22 +46,23 @@ function App() {
     const humans = names ? names.map((n, i) => ({ id: 'p' + i, name: n.name, av: n.av })) : [{ id: 'me', name: p.name, av: p.av }];
     const r = new LocalRoom({ mode, opts, humans, bots, lv }), g = db.game; setBusy(true); const e = await r.begin(); setBusy(false); if (e) { r.close(); db.game = g; saveDb(); toast(e); return; } setRoom(r);
   };
-  useEffect(() => { const t = setTimeout(() => setShut(false), 900); if (online && db.tok) call('me').then(re); if (roll()) re(); const i = setInterval(() => roll() && re(), 30000); watch(re); return () => { clearTimeout(t); clearInterval(i); }; }, []);
+  useEffect(() => { const t = setTimeout(() => setShut(false), 900); if (online && db.tok) call('me').then(r => r.me ? entered(true) : re()); else if (!online) entered(true); addEventListener('pointerdown', () => { touched.current = true; }, { once: true, capture: true }); if (roll()) re(); const i = setInterval(() => roll() && re(), 30000); watch(re); return () => { clearTimeout(t); clearInterval(i); }; }, []);
   // Tasto Indietro del telefono: chiude la finestra aperta, poi la partita, poi la schermata; dalla home esce davvero
-  const nav = useRef(); nav.current = () => { const m = topModal(); if (m) m(); else if (room) Game.back?.(); else if (scr.length > 1) back(); else if (cur.n !== 'home') tab('home'); else return false; return true; };
+  const nav = useRef(); nav.current = () => { const m = topModal(); if (m) m(); else if (film) filmEnd(true); else if (room) Game.back?.(); else if (scr.length > 1) back(); else if (cur.n !== 'home') tab('home'); else return false; return true; };
   useEffect(() => {
     let armed = false; const arm = () => { if (armed) return; try { history.pushState({ rib: 1 }, ''); armed = true; } catch { /* non disponibile */ } };
     const h = () => { if (location.hash.startsWith('#g-') && !history.state) return; armed = false; if (nav.current()) arm(); };
     addEventListener('click', arm); addEventListener('popstate', h); return () => { removeEventListener('click', arm); removeEventListener('popstate', h); };
   }, []);
   useEffect(() => { if (!online || room) return; const m = location.hash.match(/^#g-([A-Z0-9]{4})$/i); if (m) { try { history.replaceState(null, '', location.href.split('#')[0]); } catch { location.hash = ''; } db.join = m[1].toUpperCase(); saveDb(); if (!p) re(); } if (p && db.join) invited(); }, [!!p, room, location.hash]);
+  useEffect(() => { if (room) setFilm(false); }, [room]);
   useEffect(() => { addEventListener('hashchange', re); return () => removeEventListener('hashchange', re); }, []);
   useEffect(() => { document.documentElement.classList.toggle('calm', !!db.set.calm); });
   const resume = sv => { try { setRoom(new LocalRoom({ saved: sv })); } catch { db.game = null; saveDb(); re(); toast('Questa partita non si può riprendere'); } };
-  const X = { p, invited, resume, go, back, tab, api, re, share, startLocal, openRoom, busy };
+  const X = { p, showFilm, invited, resume, go, back, tab, api, re, share, startLocal, openRoom, busy };
   const S = { home: Home, modes: Modes, squadre: Squadre, setup: Setup, premi: Premi, camerino: Camerino, profilo: Profilo, regole: Regole, set: Settings, troupe: Troupe, board: Boards, amici: Friends, code: Code }[cur.n];
   return <>
-    {room ? <Game room={room} exit={exit} share={share} key={room} /> : !p ? <Welcome api={api} re={re} /> : <div class={'app s-' + cur.n} onClickCapture={guard}>
+    {room ? <Game room={room} exit={exit} share={share} key={room} /> : film && p ? <Film onDone={filmEnd} /> : !p ? <Welcome api={api} re={entered} /> : <div class={'app s-' + cur.n} onClickCapture={guard}>
       <div class="scr" key={cur.n + scr.length}><S {...X} a={cur} /></div>
       <nav aria-label="Principale">{[['home', 'play', 'Gioca'], ['premi', 'trophy', 'Premi'], ['camerino', 'hanger', 'Camerino'], ['profilo', 'user', 'Profilo']].map(([n, i, l]) => <button type="button" key={n} aria-current={scr[0].n === n ? 'page' : null} onClick={() => { play('tap'); viaNav.current = cur.n !== n || scr.length > 1; tab(n); }}><Icon n={i} /><span>{l}</span>{n === 'premi' && (p.day.last !== p.day.d || p.day.m.some(m => !m.done && m.v >= MISSIONS[m.id].goal)) && <i class="dot" aria-label="Premi da ritirare" />}</button>)}</nav></div>}
     {old && !room && <Modal title="Hai una partita in sospeso" onClose={() => setOld(null)}><p>Se ne cominci un'altra, quella vecchia si perde.</p><div class="row"><Btn k="pri" icon="play" onClick={() => { setOld(null); resume(db.game); }}>Riprendi quella</Btn><Btn onClick={() => { setOld(null); startLocal(old, true); }}>Comincia da capo</Btn></div></Modal>}
@@ -68,7 +77,7 @@ const Ideas = ({ list, pick }) => list?.length > 0 && <div class="ideas"><p clas
 const once = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 12)).join('').padEnd(16, '0');
 function Access({ re }) {
   const [reg, setReg] = useState(!db.known), [name, setName] = useState(db.known || ''), [pw, setPw] = useState(''), [see, setSee] = useState(false), [m, setM] = useState('cultura'), [err, setErr] = useState(null), [busy, setBusy] = useState(false), code = db.join;
-  const send = async e => { e.preventDefault(); if (busy) return; setBusy(true); setErr(null); const r = await call(reg ? 'signup' : 'login', reg ? { name, pw, av: { m }, once } : { name, pw }); setBusy(false); if (r.err) return setErr(r); db.known = r.me.name; saveDb(); toast(reg ? `Benvenuto in teatro, ${r.me.name}!` : `Bentornato, ${r.me.name}!`); re(); };
+  const send = async e => { e.preventDefault(); if (busy) return; if (!code) prime(); setBusy(true); setErr(null); const r = await call(reg ? 'signup' : 'login', reg ? { name, pw, av: { m }, once } : { name, pw }); setBusy(false); if (r.err) return setErr(r); db.known = r.me.name; saveDb(); toast(reg ? `Benvenuto in teatro, ${r.me.name}!` : `Bentornato, ${r.me.name}!`); re(); };
   return <div class="app welcome"><div class="scr"><div class="val"><Logo /></div><form class="card" onSubmit={send}>
     {code && <p class="ribon"><Icon n="users" />Ti aspettano nella partita {code}: {reg ? 'registrati' : 'accedi'} ed entri subito.</p>}
     <div class="seg"><div>{[[true, 'Registrati'], [false, 'Accedi']].map(([v, l]) => <button type="button" key={l} aria-pressed={reg === v} onClick={() => { play('tap'); setReg(v); setErr(null); }}>{l}</button>)}</div></div>
@@ -83,7 +92,7 @@ function Access({ re }) {
 function Welcome({ api, re }) {
   const [name, setName] = useState(''), [m, setM] = useState('cultura'), [busy, setBusy] = useState(false);
   if (online) return <Access re={re} />;
-  return <div class="app welcome"><div class="scr"><div class="val"><Logo /></div><form class="card" onSubmit={async e => { e.preventDefault(); if (busy) return; setBusy(true); await api('guest', { name, av: { m } }); setBusy(false); }}>
+  return <div class="app welcome"><div class="scr"><div class="val"><Logo /></div><form class="card" onSubmit={async e => { e.preventDefault(); if (busy) return; prime(); setBusy(true); await api('guest', { name, av: { m } }); setBusy(false); re(); }}>
     <h1>Chi va in scena?</h1><label for="stage-name">Il tuo nome d'arte</label><input id="stage-name" maxLength={14} value={name} onInput={e => setName(e.currentTarget.value)} placeholder="Per esempio: Vale" autocomplete="nickname" />
     <p id="mascl">Scegli la tua mascotte</p><div class="pick" role="group" aria-labelledby="mascl">{CAT_IDS.map(c => <button type="button" key={c} aria-pressed={m === c} aria-label={CATS[c].m} style={{ '--k': CATS[c].c }} onClick={() => { play('tap'); setM(c); }}><Masc id={c} mood={m === c ? 'happy' : 'idle'} /></button>)}</div>
     <p class="who1"><b>{CATS[m].m}</b> {CATS[m].job}</p>
@@ -179,16 +188,17 @@ function Profilo({ p, go, api }) {
     {ed && <Modal title="Nome d'arte" onClose={() => setEd(false)}><form onSubmit={async e => { e.preventDefault(); const r = await call('save', { name: n }); if (r.err) return setEr(r); db.known = db.p.name; saveDb(); api('me'); setEd(false); }}><label for="new-name">Come ti chiami in cartellone</label><input id="new-name" maxLength={14} value={n} onInput={e => { setN(e.currentTarget.value); setEr(null); }} />{er && <p class="err" role="alert">{er.err}</p>}<Ideas list={er?.ideas} pick={x => { setN(x); setEr(null); }} />{online && <p class="small">È anche il nome con cui accedi.</p>}<button class="btn pri big" type="submit" disabled={!cleanName(n)}><span>Salva</span></button></form></Modal>}</>;
 }
 const Troupe = ({ back }) => { const [m, setM] = useState({}); return <><Top t="La compagnia" back={back} /><div class="troupe">{CAT_IDS.map(c => <button type="button" key={c} style={{ '--k': CATS[c].c }} onClick={() => { const o = ['happy', 'angry', 'laugh', 'sad', 'dance', 'shock', 'giro', 'idle']; const n = o[(o.indexOf(m[c] || 'idle') + 1) % 8]; play(n === 'sad' || n === 'angry' ? 'wrong' : 'tap'); setM({ ...m, [c]: n }); }}><Masc id={c} mood={m[c] || 'idle'} extra={SHOW} /><span><b>{CATS[c].m}</b><i>{CATS[c].n}</i><small>{['happy', 'laugh', 'dance', 'giro'].includes(m[c]) ? `«${CATS[c].win}»` : m[c] === 'sad' || m[c] === 'angry' ? `«${CATS[c].lose}»` : CATS[c].job}</small></span></button>)}</div><p class="hint">Toccale per vedere come reagiscono.</p></>; };
-const Regole = ({ back }) => <><Top t="Come si gioca" back={back} /><div class="cols rules">
+const Regole = ({ back, showFilm }) => <><Top t="Come si gioca" back={back} /><div class="cols rules">
+  <section class="card"><h2>Il video</h2><p>Lumina ti presenta il gioco in 26 secondi.</p><Btn k="pri" icon="play" onClick={showFilm}>Rivedi l'intro</Btn></section>
   <section class="card"><h2>In breve</h2><p>Leggi la domanda, tocca una delle quattro risposte prima che si spengano le luci della ribalta. Una facile vale 400 punti, una media 500, una difficile 600: rispondendo subito arrivi a una volta e mezzo.</p><p>Ogni risposta giusta di fila aggiunge 50 punti, fino a 250. Il punteggio non scende mai sotto zero.</p></section>
   <section class="card"><h2>La carta Ribalta</h2><p>Ne hai una a partita. La giochi quando vedi la categoria, prima della domanda: se indovini i punti raddoppiano, se sbagli ne perdi 400.</p></section>
   <section class="card"><h2>Tipi di domanda</h2><dl>{Object.values(ROUNDS).map(r => <div key={r.n}><dt>{r.n}</dt><dd>{r.d} {r.t} secondi.</dd></div>)}</dl></section>
   <section class="card"><h2>Modalità</h2><dl>{Object.values(MODES).map(r => <div key={r.n}><dt>{r.n}</dt><dd>{r.d}</dd></div>)}</dl></section>
   <section class="card"><h2>Ruota degli imprevisti</h2><p>Gira ogni quattro domande in Gran Varietà e nella Battaglia a squadre.</p><dl>{Object.values(WHEEL).map(r => <div key={r.n}><dt>{r.n}</dt><dd>{r.d}</dd></div>)}</dl></section></div></>;
 const Tog = ({ k, l, d, re }) => <label class="tog"><span><b>{l}</b><small>{d}</small></span><input id={'set-' + k} type="checkbox" role="switch" checked={!!db.set[k]} onChange={e => { db.set[k] = e.currentTarget.checked; if (k !== 'calm') audio[k] = db.set[k]; saveDb(); re(); play('tap'); }} /></label>;
-function Settings({ back, re, api, p, tab }) {
+function Settings({ back, re, api, p, tab, showFilm }) {
   const [del, setDel] = useState(false), fine = () => { wipe(); Object.assign(audio, { sfx: true, music: true }); setDel(false); tab('home'); };
-  return <><Top t="Impostazioni" back={back} /><div class="cols"><section class="card"><Tog re={re} k="sfx" l="Effetti sonori" d="Campanelli, rullanti e vibrazione" /><Tog re={re} k="music" l="Musica" d="Giro di basso durante le domande" /><Tog re={re} k="calm" l="Meno movimento" d="Riduce le animazioni" /></section>
+  return <><Top t="Impostazioni" back={back} /><div class="cols"><section class="card"><Tog re={re} k="sfx" l="Effetti sonori" d="Campanelli, rullanti e vibrazione" /><Tog re={re} k="music" l="Musica" d="Giro di basso durante le domande" /><Tog re={re} k="calm" l="Meno movimento" d="Riduce le animazioni" /><Btn icon="play" onClick={showFilm}>Rivedi l'intro</Btn></section>
     <section class="card"><h2>I tuoi dati</h2><p>{online ? 'Nome, password cifrata e progressi sono salvati sul server del gioco. Non chiediamo e-mail né altri dati personali.' : 'Profilo e progressi sono salvati solo in questo browser: se cancelli i dati del browser si perdono.'}</p>{online && <Btn onClick={async () => { const n = p.name; await call('logout'); fine(); db.known = n; saveDb(); re(); }}>Esci dall'account</Btn>}<Btn onClick={() => setDel(true)}>Cancella tutto e ricomincia</Btn></section>
     {!online && <section class="card"><h2>Partite online</h2><p>Questa versione gira in una pagina che non può collegarsi a un server. Qui giochi da solo, contro le mascotte o passandovi il telefono.</p></section>}</div>
     {del && <Modal title="Cancello tutto?" onClose={() => setDel(false)}><p>Perdi livello, gettoni, trofei e statistiche. Non si può annullare.</p><div class="row"><Btn onClick={() => setDel(false)}>No, tengo tutto</Btn><Btn k="pri" onClick={async () => { if (online) { const r = await api('delete'); if (r.err) return; } fine(); }}>Sì, cancella</Btn></div></Modal>}</>;

@@ -120,7 +120,7 @@ test('squadre: chi esce o entra a metà partita non cambia la media, chi entra n
 });
 test('podio congelato: uscite e arrivi non cambiano vincitori, chi arriva aspetta la prossima', () => {
   const s = room('teams', 4); go(s); E.list(s).forEach((p, i) => { p.score = 100 * i; }); assert.ok(E.act(s, 'p0', { t: 'end' }, 1500).ok); const a = JSON.stringify([E.view(s, 1500).rank, E.view(s, 1500).teams]); E.leave(s, 'p3', 1600); assert.equal(E.join(s, { id: 'z', name: 'Z', av: {} }, 1700), null);
-  assert.equal(JSON.stringify([E.view(s, 1800).rank, E.view(s, 1800).teams]), a); assert.equal(E.summary(s, 'p1').won || E.summary(s, 'p2').won, false, 'finita subito: niente vittoria'); assert.ok(E.act(s, 'p0', { t: 'again' }, 1900).ok); assert.equal(E.list(s).length, 4); go(s); assert.equal(s.fin, null);
+  assert.equal(JSON.stringify([E.view(s, 1800).rank, E.view(s, 1800).teams]), a); for (const p of ['p0', 'p1', 'p2']) assert.equal(E.summary(s, p), null, 'finita subito: niente premi'); assert.ok(E.act(s, 'p0', { t: 'again' }, 1900).ok); assert.equal(E.list(s).length, 4); go(s); assert.equal(s.fin, null);
 });
 test('giocatori per squadra: limiti, completa con le mascotte, cambio di misura', () => {
   const s = room('teams', 3, 0, { nteams: 2, tsize: 3 }); assert.equal(E.maxOf(s), 6); assert.match(E.start(s, E.pickDeck(Q, s, new Set(), rng(1)), 0), /3 giocatori/); assert.ok(E.act(s, 'p0', { t: 'fill' }, 0).ok); assert.equal(E.list(s).length, 6); assert.deepEqual([0, 1].map(t => E.list(s).filter(p => p.team === t).length), [3, 3]);
@@ -128,3 +128,8 @@ test('giocatori per squadra: limiti, completa con le mascotte, cambio di misura'
   for (const x of [NaN, -1, 1, 99, 'a', null, {}]) { const r = E.newRoom('A', 'teams', { nteams: 4, tsize: x }); assert.ok(r.tsize >= 0 && r.tsize * r.nteams <= 16, String(x)); }
 });
 test('sfide pubbliche: il primo arrivato non comanda, squadre riequilibrate', () => { const s = room('teams', 2); s.pub = true; for (const a of [{ t: 'kick', id: 'p1' }, { t: 'opts', o: { mode: 'classic' } }, { t: 'mix' }, { t: 'end' }, { t: 'team', id: 'p1', team: 0 }]) assert.ok(E.act(s, 'p0', a, 0).err, a.t); s.players.p1.team = s.players.p0.team; assert.ok(E.lone(s)); E.mixTeams(s); assert.ok(!E.lone(s)); });
+test('uscire e rientrare tutti non gonfia i punti di squadra; mascotte finite: restano quelle aggiunte', () => {
+  let s = room('teams', 4); go(s); for (const [i, t] of [0, 0, 1, 1].entries()) s.players['p' + i].team = t; s.players.p0.score = 600; const v = t => E.teamScores(s).find(x => x.t === t)?.score; assert.equal(v(0), 300);
+  for (let k = 0; k < 4; k++) { E.leave(s, 'p0', 1100); E.leave(s, 'p1', 1100); assert.equal(v(0), undefined); for (const p of ['p0', 'p1']) E.join(s, { id: p, name: p, av: {} }, 1100); assert.equal(v(0), 300); }
+  s = room('teams', 1, 0, { nteams: 2, tsize: 8 }); assert.ok(E.act(s, 'p0', { t: 'fill' }, 0).ok); assert.equal(E.list(s).length, 11); assert.ok(E.act(s, 'p0', { t: 'fill' }, 0).err); assert.equal(E.list(s).length, 11);
+});

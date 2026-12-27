@@ -7,10 +7,10 @@ const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => AB[x
 const R = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 // Filtro dei nomi: radici vietate ovunque, parole vietate solo da sole (Cazzola, Negri, Ignazio e Montenegro passano)
-const BAD_IN = /cazzo(?!la)|cazzi(?!n|er)|cazzon|cogli?on|stronz|vaffan|puttan|merd[ae]|troion|porcodi|porcam|diocan|dioporc|diocaro|minchi[ao]|pompin|fuck|nigg(a|er)|hitler/i, BAD_WORD = /^(troi[ae]|negr[oae]|froci[oa]?|frocetto|ricchion[ei]|nazi|cunt|shit|bitch|culo|zoccol[ae]|cazz|figa|fica|pene|porno|rape)$/i;
-const bad = n => { const x = n.normalize('NFD').replace(/\p{M}/gu, '').replace(/[01345$@7]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', $: 's', '@': 'a', 7: 't' })[c]); return BAD_IN.test(x.replace(/[ _.'-]/g, '').replace(/(.)\1{2,}/g, '$1$1')) || x.split(/[ _.'-]+/).some(w => BAD_WORD.test(w)); };
+const BAD_IN = /cazzo(?!la)|cazzi(?!n|er)|cazzon|cogli?on|stronz|vaffan|puttan|merd[ae]|troion|porcodi|porcam|diocan|dioporc|diocaro|minchi[ao]|bastard[aoi]|pompin|fuck|nigg(a|er)|hitler/i, BAD_WORD = /^(troi[ae]|negr[oae]|froci[oa]?|frocetto|ricchion[ei]|nazi|cunt|shit|bitch|culo|zoccol[ae]|cazz|figa|fica|pene|porno|rape)$/i;
+const bad = n => { const x = n.normalize('NFD').replace(/\p{M}/gu, '').replace(/[012345$@7]/g, c => ({ 2: 'z', 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', $: 's', '@': 'a', 7: 't' })[c]); return BAD_IN.test(x.replace(/[ _.'-]/g, '').replace(/(.)\1{2,}/g, '$1$1')) || x.split(/[ _.'-]+/).some(w => BAD_WORD.test(w)); };
 const str = (x, n = 100) => typeof x === 'string' ? x.replace(/\0/g, '').slice(0, n) : '';
-export const cleanName = n => { const x = Array.from(str(n).replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 14).join('').trim(); return bad(x) ? '' : x; };
+export const cleanName = n => { const x = Array.from(str(n).normalize('NFKC').replace(/[\u115F\u1160\u3164\uFFA0]/g, '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 14).join('').trim(); return bad(x) || (/\p{Script=Latin}/u.test(x) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(x)) ? '' : x; }; // alfabeti mescolati: servono solo a imitare i nomi altrui
 const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
 class Fail extends Error { constructor(m, x) { super(m); this.x = x; } }
@@ -56,10 +56,10 @@ export function makeApi(sql) {
   }
   async function settle(t, s) {
     if (s.phase !== 'podium' || s.awNo === s.no) return; s.awNo = s.no; s.aw = {};
-    for (const p of E.list(s).filter(p => !p.bot && !p.left).sort((a, b) => a.id < b.id ? -1 : 1)) {
+    for (const p of E.list(s).filter(p => !p.bot && (!p.left || p.tot)).sort((a, b) => a.id < b.id ? -1 : 1)) { // chi ha abbandonato ha perso: la sua serie di vittorie finisce
       const x = E.summary(s, p.id), [r] = await t`select * from app.players where id = ${p.id} for update`; if (!r || !x) continue;
       s.aw[p.id] = award(r.profile, x, day()); await t`update app.players set profile = ${t.json(r.profile)} where id = ${p.id}`;
-      if (x.online && x.score) await t`insert into app.scores (pid, week, pts) values (${p.id}, date_trunc('week', now() at time zone 'Europe/Rome')::date, ${Math.min(x.score, 6000)}) on conflict (pid, week) do update set pts = app.scores.pts + excluded.pts`;
+      if (x.online && x.score) await t`insert into app.scores (pid, week, pts) values (${p.id}, date_trunc('week', now() at time zone 'Europe/Rome')::date, ${Math.min(Math.max(0, x.score - (s.mode === 'risk' ? 1000 : 0)), 6000)}) on conflict (pid, week) do update set pts = app.scores.pts + excluded.pts`;
     }
   }
   const out = (s, pid, now) => { const m = E.mine(s, pid); if (m && s.phase === 'podium') m.aw = s.aw?.[pid]; return { v: E.view(s, now), m, pid, code: s.code, ch: s.ch }; };
@@ -103,7 +103,7 @@ export function makeApi(sql) {
   const okOpts = o => { o = o && typeof o === 'object' ? o : {}; return { rounds: o.rounds, cats: Array.isArray(o.cats) ? o.cats : [], diff: o.diff, wheel: o.wheel, nteams: o.nteams, tsize: o.tsize }; };
 
   const key = n => str(n, 40).normalize('NFKC').toLowerCase().replace(/[ _.'-]/g, '');
-  const pass = w => { w = str(w); if (w.length < 6 || new TextEncoder().encode(w).length > 72) throw new Fail('La password deve avere almeno 6 caratteri'); return w; };
+  const pass = w => { w = str(w); if (w.length < 6) throw new Fail('La password deve avere almeno 6 caratteri'); if (new TextEncoder().encode(w).length > 72) throw new Fail('Password troppo lunga: usane una più corta'); return w; };
   /** Nomi liberi simili a quello già preso: Elisa 01, Elisa 27, Elisa 2008. */
   const ideas = async n => {
     const base = n.replace(/[ _.'-]*\d+$/, '').slice(0, 9).trim() || n.slice(0, 9).trim(), two = () => String(1 + Math.floor(R() * 98)).padStart(2, '0'), c = [`${base} 01`, `${base} ${two()}`, `${base} ${two()}`, `${base} ${1970 + Math.floor(R() * 45)}`, `${base} ${2000 + Math.floor(R() * 27)}`];
@@ -115,7 +115,7 @@ export function makeApi(sql) {
     async signup(b, _, ip) {
       await limit('r' + ip, 60, 3600); const name = cleanName(b.name), u = key(name), w = pass(b.pw); if (!u) throw new Fail('Scegli un altro nome');
       const pr = newProfile(name); setAvatar(pr, b.av || {});
-      const [old] = await sql`select id, pw = extensions.crypt(${w}, pw) as same from app.players where username = ${u}`;
+      const [old] = await sql`select id, created > now() - interval '2 minutes' and pw = extensions.crypt(${w}, pw) as same from app.players where username = ${u}`;
       if (old) { await limit('l' + ip + u, 10, 600); await limit('u' + u, 40, 600); }
       if (old?.same) return { tok: await session(old.id), ...await edit(old.id, () => {}) }; // conferma persa in rete: è già registrato
       if (!old) for (let k = 0; k < 5; k++) {
@@ -126,7 +126,7 @@ export function makeApi(sql) {
       throw new Fail('Nome già preso', { ideas: await ideas(name) });
     },
     async login(b, _, ip) {
-      const u = key(str(b.name, 40)); await limit('l' + ip + u, 10, 600); await limit('l' + ip, 60, 600); await limit('u' + u, 40, 600);
+      const u = key(cleanName(b.name)) || '-'; await limit('l' + ip + u, 10, 600); await limit('l' + ip, 60, 600); await limit('u' + u, 40, 600);
       const [p] = await sql`select id from app.players where username = ${u} and pw = extensions.crypt(${str(b.pw)}, pw)`; if (!p) throw new Fail('Nome o password sbagliati');
       return { tok: await session(p.id), ...await edit(p.id, () => {}) };
     },
@@ -173,7 +173,7 @@ export function makeApi(sql) {
 
     async board(b, p) {
       const all = b.scope === 'all', fr = b.scope === 'friends';
-      const rows = await sql`with t as (select pid, sum(pts)::bigint pts from app.scores where ${all ? sql`true` : sql`week = date_trunc('week', now() at time zone 'Europe/Rome')::date`} ${fr ? sql`and (pid = ${p.id} or pid in (select case when a = ${p.id} then b else a end from app.friends where ok and (a = ${p.id} or b = ${p.id})))` : sql``} group by pid), r as (select pid, pts, rank() over (order by pts desc)::int r from t) select r.r, r.pts::float8 pts, p.id, p.name, p.profile->'av' av from r join app.players p on p.id = r.pid and p.username is not null where r.r <= 50 or r.pid = ${p.id} order by r.r, p.name limit 60`;
+      const rows = await sql`with t as (select pid, sum(pts)::bigint pts from app.scores where ${all ? sql`true` : sql`week = date_trunc('week', now() at time zone 'Europe/Rome')::date`} ${fr ? sql`and (pid = ${p.id} or pid in (select case when a = ${p.id} then b else a end from app.friends where ok and (a = ${p.id} or b = ${p.id})))` : sql``} group by pid), r as (select pid, pts, rank() over (order by pts desc)::int r from t join app.players u on u.id = t.pid and u.username is not null) select r.r, r.pts::float8 pts, p.id, p.name, p.profile->'av' av from r join app.players p on p.id = r.pid where r.r <= 50 or r.pid = ${p.id} order by r.r, p.name limit 60`;
       return { rows: rows.map(x => ({ ...x, me: x.id === p.id })) };
     },
     async friends(_, p) {

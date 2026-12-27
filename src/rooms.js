@@ -8,7 +8,7 @@ export const online = !!API;
 // Orologio che non salta se qualcuno cambia l'ora del telefono a metà partita
 const clock = () => performance.timeOrigin + performance.now();
 export const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-export const cleanName = n => Array.from(String(n || '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 14).join('').trim();
+export const cleanName = n => Array.from(String(n || '').normalize('NFKC').replace(/[\u115F\u1160\u3164\uFFA0]/g, '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 14).join('').trim();
 
 // ---- Memoria del dispositivo: tutto ciò che si legge viene controllato, dati rovinati non bloccano il gioco ----
 const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, num = (x, d = 0) => Number.isFinite(x) && x >= 0 ? Math.floor(x) : d;
@@ -118,7 +118,7 @@ export class LocalRoom extends Base {
   finish() {
     if (this.s.phase !== 'podium' || this.aw) return;
     if (this.hold || !db.p || db.done.includes(this.s.gid)) this.aw = { none: true }; // già premiata in un'altra scheda, o profilo cancellato
-    else { db.done.push(this.s.gid); const x = E.summary(this.s, this.id); this.aw = award(db.p, x, today()); this.rec = x.score > (db.recs[this.s.mode] || 0); if (this.rec) db.recs[this.s.mode] = x.score; }
+    else { db.done.push(this.s.gid); const x = E.summary(this.s, this.id); this.aw = x ? award(db.p, x, today()) : { none: true }; this.rec = !!x && x.score > (db.recs[this.s.mode] || 0); if (this.rec) db.recs[this.s.mode] = x.score; }
     saveDb();
   }
   nextUp() { return this.humans.find(h => this.s.players[h]?.alive && !this.s.players[h].left && !this.s.ans[h]); }

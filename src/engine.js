@@ -40,7 +40,7 @@ const avg = (s, t) => { const m = live(s).filter(p => p.team === t); return m.le
 /** Chi entra o esce a metà partita non deve cambiare il punteggio della squadra: la differenza resta in s.adj. */
 function steady(s, fn) {
   if (s.mode !== 'teams' || ['lobby', 'podium'].includes(s.phase)) return fn();
-  const a = TEAMS.map((_, t) => avg(s, t)); fn(); s.adj ||= [0, 0, 0, 0]; a.forEach((x, t) => { const y = avg(s, t); if (x !== null && y !== null) s.adj[t] += x - y; });
+  const a = TEAMS.map((_, t) => avg(s, t)); fn(); s.adj ||= [0, 0, 0, 0]; a.forEach((x, t) => { const y = avg(s, t); if (x !== null && y === null) (s.out ||= {})[t] = x; /* squadra rimasta vuota: chi rientra ritrova quei punti */ const w = x ?? s.out?.[t]; if (y !== null && w !== undefined) s.adj[t] += w - y; });
 }
 
 export function join(s, p, now) {
@@ -49,7 +49,7 @@ export function join(s, p, now) {
   if (live(s).length >= maxOf(s)) return sized(s) ? 'Le squadre sono al completo' : 'La stanza è piena';
   if (old) delete s.players[p.id];
   if (s.phase !== 'lobby' && ['sudden', 'duel', 'attack'].includes(s.mode)) return 'Partita già iniziata: riprova alla prossima';
-  const team = place(s); steady(s, () => { s.players[p.id] = { id: p.id, name: p.name, av: p.av, bot: !!p.bot, skill: p.skill, seen: now, team, ...fresh() }; });
+  const team = place(s); steady(s, () => { s.players[p.id] = { id: p.id, name: p.name, av: p.av, bot: !!p.bot, skill: p.skill, seen: now, team, ...fresh() }; if (s.mode === 'risk' && s.phase !== 'lobby') s.players[p.id].score = 1000; });
   fixHost(s, now);
   return null;
 }
@@ -116,7 +116,7 @@ export function start(s, deck, now, R = Math.random) {
   if (sized(s)) { const n = maxOf(s) - live(s).length; if (n > 0) return gone.length ? 'Qualcuno è assente: toglilo dalla stanza o aspettalo' : n === 1 ? 'Manca ancora un giocatore' : `Mancano ancora ${n} giocatori`; if (count(s).some(x => x !== s.tsize)) return 'Le squadre non sono pari'; }
   if (!deck.length) return 'Nessuna domanda disponibile';
   for (const id in s.players) if (s.players[id].left) delete s.players[id]; else Object.assign(s.players[id], fresh());
-  Object.assign(s, { no: s.no + 1, deck, plan: playlist(s, R).slice(0, deck.length), i: -1, mods: {}, n0: live(s).length, h0: humans(s).length, last: null, wh: null, done: false, half: null, spun: [], fin: null, cut: false, adj: [0, 0, 0, 0], tin: s.mode === 'teams' ? [...new Set(live(s).map(p => p.team))] : null });
+  Object.assign(s, { no: s.no + 1, deck, plan: playlist(s, R).slice(0, deck.length), i: -1, mods: {}, n0: live(s).length, h0: humans(s).length, last: null, wh: null, done: false, half: null, spun: [], fin: null, cut: false, out: {}, adj: [0, 0, 0, 0], tin: s.mode === 'teams' ? [...new Set(live(s).map(p => p.team))] : null });
   if (s.mode === 'risk') for (const p of live(s)) p.score = 1000;
   if (s.mode === 'attack') {
     s.phase = 'intro'; s.i = 0; s.at = now; s.end = now + T.intro; s.type = 'attack'; s.atk = {};
@@ -323,7 +323,7 @@ export function act(s, id, a, now, R = Math.random) {
       if (!choosing(s, id) || s.type !== 'risk' || ![.1, .25, .5, ...(s.mode === 'risk' ? [1] : [])].includes(a.v)) return { err: 'Puntata non valida' };
       s.bets[id] = a.v; return ok;
     case 'target': {
-      const v = s.players[a.id];
+      const v = typeof a.id === 'string' && Object.hasOwn(s.players, a.id) ? s.players[a.id] : null;
       if (!choosing(s, id) || s.type !== 'steal' || !v || v.left || a.id === id || (s.mode === 'teams' && v.team === p.team)) return { err: 'Scelta non valida' };
       s.tgt[id] = a.id; return ok;
     }
@@ -355,10 +355,11 @@ export function act(s, id, a, now, R = Math.random) {
       if (s.phase !== 'lobby') return { err: 'Partita in corso' };
       mixTeams(s, R); return ok;
     }
-    case 'fill': // completa le squadre con le mascotte
+    case 'fill': { // completa le squadre con le mascotte; se finiscono, gli altri posti restano per giocatori veri
       if (s.phase !== 'lobby' || !sized(s)) return { err: 'Non ora' };
-      while (live(s).length < maxOf(s)) { const r = act(s, id, { t: 'bot' }, now, R); if (r.err) return { err: 'Le mascotte sono finite: servono altri giocatori' }; }
-      return ok;
+      let k = 0; while (live(s).length < maxOf(s) && !act(s, id, { t: 'bot' }, now, R).err) k++;
+      return k || live(s).length === maxOf(s) ? ok : { err: 'Le mascotte sono finite: servono altri giocatori' };
+    }
     case 'end': // partita finita prima del tempo: si va al podio con i punti di adesso
       if (s.phase === 'podium') return ok; // conferma persa
       if (s.phase === 'lobby') return { err: 'Non ora' };
@@ -395,7 +396,7 @@ export function view(s, now) {
   v.rank = ranking(s); if (s.mode === 'teams') v.teams = teamScores(s);
   if (s.phase === 'wheel') v.wh = s.wh;
   if (s.type !== 'attack' && s.q && ['intro', 'question', 'reveal'].includes(s.phase)) {
-    v.q = { cat: s.q.cat, d: s.q.d }; v.ribs = Object.keys(s.ribs); v.tgt = s.tgt;
+    v.q = { cat: s.q.cat, d: s.q.d }; v.ribs = Object.keys(s.ribs); if (s.phase === 'reveal') v.tgt = s.tgt;
     if (s.phase !== 'intro') {
       Object.assign(v.q, { q: s.q.q, o: s.q.o, id: s.q.id }); v.dur = qTime(s); v.in = Object.keys(s.ans);
       if (s.phase === 'question' && s.type === 'fog') Object.assign(v.q, fogText(s, now));
@@ -416,8 +417,8 @@ export function mine(s, id) {
 }
 /** Riepilogo per assegnare esperienza e premi. */
 export function summary(s, id) {
-  const p = s.players[id]; if (!p || !s.done) return null;
+  const p = s.players[id]; if (!p || !s.done || (s.cut && (!p.tot || (s.mode !== 'attack' && s.i * 2 < s.plan.length)))) return null; // chiusa prima di metà: niente premi
   const rivals = s.n0 > 1, tm = s.mode === 'teams' && teamScores(s), rk = ranking(s), first = tm ? tm.filter(t => t.score === tm[0].score).map(t => t.t) : rk.filter(r => r.r === 1).map(r => r.id);
-  const up = first.includes(tm ? p.team : id) && (tm ? tm[0].score : p.score) > 0, full = !s.cut || (s.mode !== 'attack' && s.plan && s.i * 2 >= s.plan.length), won = full && rivals && up && first.length === 1, draw = full && rivals && up && first.length > 1; // chiusa troppo presto: niente vittoria
+  const up = first.includes(tm ? p.team : id) && (tm ? tm[0].score : p.score) > 0, full = !p.left && !(s.cut && s.mode === 'attack'), won = full && rivals && up && first.length === 1, draw = full && rivals && up && first.length > 1
   return { mode: s.mode, score: p.score, ok: p.ok, tot: p.tot, best: p.best, quick: p.quick, rib: p.ribWin, won, draw, rivals, wasLast: p.wasLast, cats: p.cats, online: s.h0 > 1 && !s.hold };
 }

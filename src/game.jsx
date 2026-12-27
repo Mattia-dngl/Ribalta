@@ -90,15 +90,23 @@ function Hand({ room, me }) {
     <Choices room={room} me={me} /><Btn k="pri big" icon="play" onClick={() => room.ready()}>Sono pronto</Btn></section>;
 }
 const Opts = ({ q, pick, onPick, right, wrongPick, flip, remote, by }) => <div class={'ans' + (remote ? ' remote' : '')}>{q.o.map((o, i) => <button type="button" key={i} disabled={!onPick} class={`a${i} ${pick === i ? 'mine' : ''} ${right === i ? (flip ? 'ko' : 'ok') : right !== undefined ? (wrongPick === i ? (flip ? 'ok' : 'ko') : 'dim') : pick !== undefined && pick !== null && pick !== i ? 'dim' : ''}`} style={{ '--i': i }} onClick={() => onPick?.(i)}>{by?.[i]?.length > 0 && <span class="mates" aria-label={by[i].map(p => p.name).join(', ')}>{by[i].slice(0, 5).map(p => <Ava key={p.id} av={p.av} s={28} />)}</span>}<i><Shape i={i} s={remote ? 44 : 22} /></i><span>{o}{flip && right === i && <small>Era quella da evitare</small>}{right !== undefined && !flip && right === i && <em class="sr">, risposta giusta</em>}{right !== undefined && wrongPick === i && <em class="sr">, la tua scelta</em>}</span>{right === i && <Icon n={flip ? 'x' : 'check'} />}{right !== undefined && wrongPick === i && right !== i && <Icon n={flip ? 'check' : 'x'} />}</button>)}</div>;
+/** Punteggi in breve sul telefono mentre la domanda è sullo schermo grande: le squadre, oppure i primi tre e te. */
+function Mini({ v, me }) {
+  const by = Object.fromEntries(v.players.map(p => [p.id, p])), rk = v.rank.filter(x => by[x.id]), i = rk.findIndex(x => x.id === me?.id);
+  const it = v.teams ? v.teams.map(t => ({ k: t.t, r: v.teams.filter(x => x.score > t.score).length + 1, n: TEAMS[t.t].n, s: t.score, c: TEAMS[t.t].c, me: t.t === me?.team })) : (i > 2 ? [...rk.slice(0, 3), rk[i]] : rk.slice(0, 3)).map(x => ({ k: x.id, r: x.r, n: by[x.id].name, s: by[x.id].score, me: x.id === me?.id }));
+  return <ol class="mini" aria-label="Punteggi">{it.map(x => <li key={x.k} class={x.me ? 'me' : ''} style={x.c ? { '--k': x.c } : null}><span>{it.length < 4 && x.r + '° '}{x.n}</span><b>{fmt(x.s)}</b></li>)}</ol>;
+}
 function Question({ room, me, tv }) {
   const v = room.v, q = v.q, [sel, setSel] = useState(room.m?.c), [out, setOut] = useState(null);
   const c = room.m?.c ?? sel, canAns = !tv && me && me.alive, done = c !== undefined || out;
   const ans = async i => { if (done) return; setSel(i); play('lock'); buzz(20); const r = await room.act({ t: 'answer', c: i, i: v.i }); if (r?.err !== undefined) { setSel(undefined); if (r.err && !r.net) setOut(r.err); else toast(r.err); } };
   const inn = v.players.filter(p => !p.left && p.alive).sort((a, b) => v.mode === 'teams' ? a.team - b.team : 0), remote = v.screen && !tv, mt = room.m?.mates, by = mt && [0, 1, 2, 3].map(i => v.players.filter(p => mt[p.id] === i));
-  return <section class="ques">
-    <div class={'card q' + (v.type === 'flip' ? ' flipq' : '')}>{v.type === 'flip' && <strong class="warn"><Icon n="flip" s={18} />Scegli una risposta sbagliata</strong>}{remote && <p class="small">Guarda lo schermo grande</p>}<h1 class={q.q.length > 85 ? 'long' : ''} aria-live={v.type === 'fog' ? 'off' : 'polite'}>{q.q}{q.more && <i class="fog">…</i>}</h1>
-      <span class="qcat">{CATS[q.cat].n}</span><div class="peek"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} /></div></div>
+  return <section class={'ques' + (remote ? ' pad' : '')}>
+    {remote ? <div class="look"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} /><div><b>{v.type === 'flip' ? 'Scegli una risposta sbagliata' : 'La domanda è sullo schermo grande'}</b><span>{CATS[q.cat].n}</span></div></div> :
+    <div class={'card q' + (v.type === 'flip' ? ' flipq' : '')}>{v.type === 'flip' && <strong class="warn"><Icon n="flip" s={18} />Scegli una risposta sbagliata</strong>}<h1 class={q.q.length > 85 ? 'long' : ''} aria-live={v.type === 'fog' ? 'off' : 'polite'}>{q.q}{q.more && <i class="fog">…</i>}</h1>
+      <span class="qcat">{CATS[q.cat].n}</span><div class="peek"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} /></div></div>}
     <Opts q={q} pick={c ?? undefined} onPick={canAns && !done ? ans : null} remote={remote} by={by} />
+    {remote && <Mini v={v} me={me} />}
     <p class="wait" aria-live="polite">{!canAns ? tv ? heads(v.in.length, inn.length) : 'Sei fuori: tifa per qualcuno' : out ? out : done && !v.hold && inn.length > 1 ? `Risposta chiusa. ${heads(v.in.length, inn.length)}` : v.type === 'fog' && !done ? 'Prima rispondi, più vale' : ' '}</p>
     {inn.length > 1 && !v.hold && <div class="who">{inn.map(p => <span key={p.id} class={v.in.includes(p.id) ? 'in' : ''} title={p.name} style={v.mode === 'teams' ? { '--t': TEAMS[p.team].c } : null}><Ava av={p.av} s={tv ? 54 : 34} />{v.in.includes(p.id) && <Icon n="check" s={14} />}</span>)}</div>}
     <Lights room={room} /></section>;
@@ -121,10 +129,10 @@ function Reveal({ room, me, tv, alone }) {
   const anyOk = Object.values(L.res).some(x => x.ok), good = group ? anyOk : r?.ok, moodBad = q.d === 1 ? 'angry' : 'sad';
   return <section class={'rev ' + (good ? 'good' : 'bad') + (v.teams ? ' tm' : '')}>
     <div class="react"><Masc id={q.cat} mood={good ? 'happy' : moodBad} dance={good ? 'salto' : 'no'} /><div class="say"><h1>{good ? c.win : c.lose}</h1>{!group && r && !r.out && <span>{r.pts > 0 ? '+' : r.pts < 0 ? '−' : ''}{fmt(Math.abs(r.pts))} punti</span>}{!group && r?.tags.map(t => <small key={t}>{t}</small>)}{v.type === 'mystery' && <small>Valeva {fmt(L.mv)} punti</small>}{!group && r && !r.out && r.c === null && <small>Nessuna risposta</small>}</div></div>
-    <div class="card q sm"><h2>{q.q}</h2></div>
+    {!(v.screen && !tv) && <div class="card q sm"><h2>{q.q}</h2></div>}
     <Opts q={q} right={q.a} wrongPick={r && !group ? r.c : undefined} flip={v.type === 'flip'} />
     {v.teams && <Race v={v} res={L.res} />}
-    {many && <Board v={v} meId={v.hold ? null : room.me} res={L.res} max={tv ? 8 : v.hold ? 6 : 5} />}
+    {many && !(tv && v.teams) && <Board v={v} meId={v.hold ? null : room.me} res={L.res} max={tv ? 8 : v.hold ? 6 : 5} />}
     <div class="foot">{(room.local || (alone && !tv)) && <Btn k="pri" onClick={() => room.act({ t: 'skip' })}>{v.i + 1 < v.rounds ? 'Avanti' : v.mode === 'duel' && v.rank.length === 2 && v.rank[1].r === 1 && v.i + 1 < v.setR + 3 ? 'Allo spareggio' : 'Alla classifica'}</Btn>}</div></section>;
 }
 function Wheel({ room, stopped }) {
@@ -155,21 +163,21 @@ function Attack({ room, me, tv }) {
     <Lights room={room} n={15} /></section>;
 }
 function Podium({ room, me, tv, exit, share }) {
-  const v = room.v, aw = room.m?.aw, by = Object.fromEntries(v.players.map(p => [p.id, p])), rk = v.rank.filter(x => by[x.id]), solo = rk.length < 2, w = by[rk[0]?.id] || me, host = v.host === room.id && !room.gone;
+  const v = room.v, aw = room.m?.aw, by = Object.fromEntries(v.players.map(p => [p.id, p])), rk = v.rank.filter(x => by[x.id]), solo = rk.length < 2, w = by[rk[0]?.id] || me, A = me || w || { score: 0, ok: 0, tot: 0, av: { m: 'cultura' } }, /* lo schermo grande non ha un giocatore suo */ host = v.host === room.id && !room.gone;
   const myR = rk.find(x => x.id === room.me)?.r, T0 = v.teams?.[0], tied = rk.filter(x => x.r === 1).length > 1;
-  const tt = T0 && v.teams[1]?.score === T0.score, title = v.teams ? tt ? 'Parità tra squadre!' : !v.hold && myR && T0.t === me?.team ? `Avete vinto! ${TEAMS[T0.t].n}` : `Vince: ${TEAMS[T0.t].n}` : solo ? `${fmt(me.score)} punti` : tied ? 'Parità in vetta!' : v.hold || tv ? `Vince ${w.name}!` : !myR ? `Ha vinto ${w.name}!` : myR === 1 ? 'Hai vinto!' : `Sei ${myR}° su ${rk.length}`;
-  const txt = `Ribalta, ${MODES[v.mode].n}: ` + (solo ? `${fmt(me.score)} punti, ${me.ok} giuste su ${me.tot}.` : rk.slice(0, 5).map(x => `${x.r}° ${by[x.id].name} ${fmt(by[x.id].score)}`).join(', ') + '.') + ' Riesci a ribaltarmi?';
+  const tt = T0 && v.teams[1]?.score === T0.score, title = v.teams ? tt ? 'Parità tra squadre!' : !v.hold && myR && T0.t === me?.team ? `Avete vinto! ${TEAMS[T0.t].n}` : `Vince: ${TEAMS[T0.t].n}` : solo ? (tv && w ? w.name + ': ' : '') + `${fmt(A.score)} punti` : tied ? 'Parità in vetta!' : v.hold || tv ? `Vince ${w.name}!` : !myR ? `Ha vinto ${w.name}!` : myR === 1 ? 'Hai vinto!' : `Sei ${myR}° su ${rk.length}`;
+  const txt = `Ribalta, ${MODES[v.mode].n}: ` + (solo ? `${fmt(A.score)} punti, ${A.ok} giuste su ${A.tot}.` : rk.slice(0, 5).map(x => `${x.r}° ${by[x.id].name} ${fmt(by[x.id].score)}`).join(', ') + '.') + ' Riesci a ribaltarmi?';
   const three = [rk[1], rk[0], rk[2]].filter(Boolean);
-  const party = v.short ? false : !room.local && !tv && !myR ? false : solo ? me.ok * 2 >= me.tot && me.ok > 0 : tv || v.hold || (v.teams ? !tt && T0.t === me?.team : myR === 1);
+  const party = v.short ? false : !room.local && !tv && !myR ? false : solo ? A.ok * 2 >= A.tot && A.ok > 0 : tv || v.hold || (v.teams ? !tt && T0.t === me?.team : myR === 1);
   return <section class="pod">{party && <Confetti />}<h1>{title}</h1>
-    {v.teams ? <div class="steps ts">{[v.teams[1], v.teams[0], v.teams[2]].filter(Boolean).map(t => { const r = v.teams.filter(x => x.score > t.score).length + 1, ps = v.players.filter(p => p.team === t.t && !p.left).sort((a, b) => b.score - a.score); return <div key={t.t} class={'s' + r} style={{ '--k': TEAMS[t.t].c }}><div class="crew">{ps.slice(0, 3).map(p => <Masc key={p.id} id={p.av.m} hat={p.av.hat} mood={r === 1 ? 'laugh' : r === 2 ? 'happy' : 'idle'} dance={r === 1 ? p.av.dance : ''} />)}</div><b>{TEAMS[t.t].n}</b><span><i>{r}</i>{fmt(t.score)}</span></div>; })}</div> : solo ? <div class="spot"><Masc id={me.av.m} hat={me.av.hat} mood={me.ok * 2 >= me.tot ? 'happy' : 'sad'} dance={me.ok * 2 >= me.tot ? me.av.dance : ''} /></div> :
+    {v.teams ? <div class="steps ts">{[v.teams[1], v.teams[0], v.teams[2], tv && v.teams[3]].filter(Boolean).map(t => { const r = v.teams.filter(x => x.score > t.score).length + 1, ps = v.players.filter(p => p.team === t.t && !p.left).sort((a, b) => b.score - a.score); return <div key={t.t} class={'s' + r} style={{ '--k': TEAMS[t.t].c }}><div class="crew">{ps.slice(0, 3).map(p => <Masc key={p.id} id={p.av.m} hat={p.av.hat} mood={r === 1 ? 'laugh' : r === 2 ? 'happy' : 'idle'} dance={r === 1 ? p.av.dance : ''} />)}</div><b>{TEAMS[t.t].n}</b><span><i>{r}</i>{fmt(t.score)}</span></div>; })}</div> : solo ? <div class="spot"><Masc id={A.av.m} hat={A.av.hat} mood={A.ok * 2 >= A.tot ? 'happy' : 'sad'} dance={A.ok * 2 >= A.tot ? A.av.dance : ''} /></div> :
       <div class="steps">{three.map(x => { const p = by[x.id]; return <div key={p.id} class={'s' + x.r}><Masc id={p.av.m} hat={p.av.hat} mood={x.r === 1 ? 'laugh' : x.r === 2 ? 'happy' : 'idle'} dance={x.r === 1 ? p.av.dance : ''} /><b>{p.name}</b><span><i>{x.r}</i>{fmt(p.score)}</span></div>; })}</div>}
     <div class="card res">
-      {v.teams?.length > 3 && <Race v={v} />}
+      {v.teams?.length > 3 && !tv && <Race v={v} />}
       {me && !v.hold && myR && <p class="stat"><span><b>{me.ok}/{me.tot}</b>giuste</span><span><b>{me.best}</b>serie migliore</span>{room.rec ? <span><b>Record!</b>personale</span> : <span><b>{fmt(me.score)}</b>punti</span>}</p>}
       {v.short && <p>Partita chiusa prima di metà: niente premi né punti in classifica.</p>}
       {aw && !aw.none && <div class="aw"><span class="chip ink">+{aw.xp} esperienza</span><span class="chip"><Coin s={18} />+{aw.coins}</span>{aw.up > 0 && <span class="chip red">Livello {aw.up}!</span>}{aw.badges.map(b => <span key={b} class="chip"><Icon n="trophy" s={16} />{BADGES[b].n}</span>)}{aw.missions.map(x => <span key={x} class="chip"><Icon n="check" s={16} />{MISSIONS[x].n}</span>)}</div>}
-      {rk.length > 3 && <Board v={v} meId={room.me} max={12} />}
+      {(rk.length > 3 || tv || (v.teams && !v.hold)) && <Board v={v} meId={room.me} max={16} />}
       {v.hold && rk.length <= 3 && <Board v={v} max={6} />}
     </div>
     <div class="row last">{host || room.local ? <Btn k="lime" icon="play" onClick={() => room.act({ t: 'again' }).then(r => toast(r.err))}>{room.local || v.pub ? 'Rigioca' : 'Nuova partita, stesso gruppo'}</Btn> : <p class="wait">{room.gone ? 'Partita finita: la stanza è chiusa. Per giocare ancora serve un codice nuovo.' : v.pub ? '' : 'Partita finita. Chi l\'ha creata può avviarne un\'altra con voi.'}</p>}{host && !room.local && !v.pub && <Btn icon="x" onClick={async () => { const r = await room.act({ t: 'close' }); if (r.err && !r.gone) toast(r.err); else exit(); }}>Chiudi la stanza</Btn>}<Btn icon="share" onClick={() => share(txt)}>Condividi</Btn><Btn onClick={exit}>Home</Btn></div></section>;

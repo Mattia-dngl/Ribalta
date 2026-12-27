@@ -64,7 +64,7 @@ export function makeApi(sql) {
       if (x.online && x.score) await t`insert into app.scores (pid, week, pts) values (${p.id}, date_trunc('week', now() at time zone 'Europe/Rome')::date, ${Math.min(Math.max(0, x.score - (s.mode === 'risk' ? 1000 : 0)), 6000)}) on conflict (pid, week) do update set pts = app.scores.pts + excluded.pts`;
     }
   }
-  const out = (s, pid, now) => { const m = E.mine(s, pid); if (m && s.phase === 'podium') m.aw = s.aw?.[pid]; return { v: E.view(s, now), m, pid, code: s.code, ch: s.ch }; };
+  const out = (s, pid, now) => { const m = E.mine(s, pid); if (m && s.phase === 'podium') m.aw = s.aw?.[pid]; return { v: E.view(s, now, !!s.screen && s.tv !== pid), m, pid, code: s.code, ch: s.ch }; };
   // Esegue fn sulla stanza in modo esclusivo e serializzato
   async function room(code, pid, now, fn, member = true, tx = null) {
     code = code4(code); await questions();
@@ -72,6 +72,7 @@ export function makeApi(sql) {
       const [r] = await t`select state from app.rooms where code = ${code} for update`;
       if (!r) throw new Fail(member ? 'Questa stanza non esiste più' : 'Nessuna stanza con questo codice', { gone: true });
       const s = r.state; if (s.phase === 'closed') throw new Fail(member ? 'La partita è finita: la stanza è stata chiusa' : 'Questa partita è finita: fatti dare il codice nuovo', { gone: true }); now = Math.max(now, s.at); let ch = sweep(s, now);
+      if (E.screenBack(s, pid, now)) ch = true;
       if (s.tv === pid) s.tvAt = now;
       if (member && (!s.players[pid] || s.players[pid].left) && !(s.screen && s.tv === pid)) { if (ch) await save(t, s, true); return { err: 'Non sei più in questa stanza', gone: true }; }
       const me = s.players[pid], idle = me && now - me.seen > 4000; let tvIdle = false; if (me) me.seen = now; else if (s.tv === pid) tvIdle = true;
@@ -94,7 +95,7 @@ export function makeApi(sql) {
   const okMode = m => typeof m === 'string' && MODES[m];
   async function create(p, mode, opts, now, prep, tx = null) {
     await questions(); if (Math.random() < .02) sql`select app.clean()`.catch(() => {});
-    if (!okMode(mode)) throw new Fail('Modalità sconosciuta');
+    if (!okMode(mode)) throw new Fail('Modalità sconosciuta'); if (opts?.screen && MODES[mode].noScreen) throw new Fail('Con lo schermo grande questa modalità non si può giocare');
     for (let k = 0; k < 6; k++) {
       const s = E.newRoom(rnd(4), mode, opts, now); s.ch = rnd(20); if (s.screen) { s.tv = s.host = p.id; s.tvAt = now; } else E.join(s, face(p), now);
       const ins = async t => { const e = prep && await prep(s, t); if (e) throw new Fail(e); const x = await t`insert into app.rooms (code, state, pub, mode, phase, n) values (${s.code}, ${t.json(s)}, ${!!s.pub}, ${mode}, ${s.phase}, ${E.list(s).length}) on conflict do nothing returning code`; return x.length; };
@@ -146,7 +147,7 @@ export function makeApi(sql) {
 
     solo: (b, p, _, now) => create(p, b.mode, okOpts(b.opts), now, (s, t) => { for (const m of (Array.isArray(b.bots) ? b.bots : []).slice(0, 9)) if (typeof m === 'string' && CATS[m]) E.act(s, p.id, { t: 'bot', m, lv: [0, 1, 2].includes(b.lv) ? b.lv : 1 }, now, R); return begin(t, s, now); }),
     create: (b, p, _, now) => create(p, b.mode, { ...okOpts(b.opts), wheel: okMode(b.mode)?.wheel, screen: b.opts?.screen === true }, now),
-    join: (b, p, _, now) => room(b.code, p.id, now, s => { if (s.tv === p.id) return; const e = E.join(s, face(p), now); if (e) throw new Fail(e); return { ch: true }; }, false),
+    join: (b, p, _, now) => room(b.code, p.id, now, s => { if (s.tv === p.id) return; if (s.tvL === p.id) { s.tv0 = p.id; s.tvL = null; if (E.screenBack(s, p.id, now)) return { ch: true }; } const e = E.join(s, face(p), now); if (e) throw new Fail(e); return { ch: true }; }, false),
     async quick(b, p, _, now) {
       if (!okMode(b.mode)) throw new Fail('Modalità sconosciuta'); await questions();
       // Una ricerca alla volta per modalità: chi arriva insieme finisce nella stessa sala
@@ -168,7 +169,7 @@ export function makeApi(sql) {
       if (a.t === 'close') { if (s.host !== p.id || s.pub) return { out: { err: 'Può farlo solo chi ha creato la stanza' } }; if (!['lobby', 'podium'].includes(s.phase)) return { out: { err: 'Prima termina la partita' } }; await settle(t, s); s.phase = 'closed'; return { ch: true }; }
       delete a.ms; const r = E.act(s, p.id, a, now, R); if (r.err !== undefined) return { out: { err: r.err } }; sweep(s, now); return { ch: a.t !== 'ping', out: r.r ? { r: r.r } : {} };
     }),
-    leave: (b, p, _, now) => room(b.code, p.id, now, s => { if (s.tv === p.id) { s.tv = null; s.host = null; s.screen = false; E.fixHost(s, now); } else E.leave(s, p.id, now); return { ch: true }; }).then(() => ({})),
+    leave: (b, p, _, now) => room(b.code, p.id, now, s => { if (s.tv === p.id) { s.tvL = p.id; s.tv = null; s.host = null; s.screen = false; E.fixHost(s, now); } else E.leave(s, p.id, now); return { ch: true }; }).then(() => ({})),
 
     // Mazzo per "Passa il telefono": si gioca sul dispositivo, senza esperienza né classifica
     async deck(b, p) { await limit('d' + p.id, 40, 3600); if (!okMode(b.mode)) throw new Fail('Modalità sconosciuta'); await questions(); const s = E.newRoom('', b.mode, okOpts(b.opts), 0); return { deck: E.pickDeck(pool.filter(solo), s, (p.seenq || []).slice().reverse(), R) }; },

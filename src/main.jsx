@@ -120,13 +120,13 @@ function Squadre({ back, go, openRoom, busy, p }) {
     <p class="small">{sz ? `Si parte quando ogni squadra ha ${sz} giocatori: ${n * sz} in tutto. Se manca qualcuno potete aggiungere le mascotte.` : 'Ogni squadra può avere un numero diverso di giocatori: conta la media.'}</p>
     <div class="arena" aria-hidden="true">{TEAMS.slice(0, n).map((t, i) => <div key={i} style={{ '--k': t.c, '--i': i }}><span><Masc id={ms[i * 2]} mood="happy" /><Masc id={ms[i * 2 + 1]} mood="laugh" /></span><b>{t.n}</b></div>)}</div>
     <Seg label="Dove leggete le domande?" value={scr} onChange={setScr} items={[[false, 'Su ogni telefono'], [true, 'Su uno schermo grande']]} />
-    {scr && <p class="small">Apri il gioco su computer, tablet o TV e crea lì la partita: i telefoni diventano le pulsantiere.</p>}</div>
+    {scr && <p class="small">Apri il gioco su computer, tablet o TV e crea lì la partita. La domanda si legge solo su quello schermo: sui telefoni restano le risposte e i punteggi.</p>}</div>
     <div class="cta"><Btn k="pri big" icon="play" disabled={busy} onClick={() => openRoom('create', { mode: 'teams', opts: { nteams: n, tsize: sz, screen: scr } })}>Crea la partita</Btn><Btn k="link" onClick={() => go('code')}>Ho già un codice</Btn></div></>;
 }
 const KT = { solo: 'Che spettacolo fai?', pass: 'Passa il telefono', quick: 'Sfida online', room: 'Crea una stanza', screen: 'Schermo grande' };
 const MM = { mix: 'cultura', classic: 'storia', fastest: 'sport', attack: 'gaming', sudden: 'cinema', double: 'musica', steal: 'attualita', mystery: 'scienza', duel: 'sport', teams: 'geografia', flip: 'cibo', fog: 'geografia', risk: 'cinema' };
 function Modes({ a, go, back, openRoom, busy }) {
-  const ks = Object.keys(MODES).filter(k => !(a.k === 'pass' && MODES[k].noPass));
+  const ks = Object.keys(MODES).filter(k => !(a.k === 'pass' && MODES[k].noPass) && !(a.k === 'screen' && MODES[k].noScreen));
   return <><Top t={KT[a.k]} back={back} /><div class="modes">{ks.map((k, i) => <button type="button" key={k} disabled={busy} class={k === 'mix' ? 'wide' : ''} style={{ '--k': CATS[MM[k]].c, '--i': i }} onClick={() => { play('tap'); a.k === 'quick' ? openRoom('quick', { mode: k }) : a.k === 'room' || a.k === 'screen' ? openRoom('create', { mode: k, opts: { screen: a.k === 'screen' } }) : go('setup', { mode: k, k: a.k }); }}><span><b>{MODES[k].n}</b><small>{MODES[k].d}</small></span><Masc id={MM[k]} mood={k === 'flip' ? 'shock' : k === 'steal' ? 'laugh' : 'idle'} cls={k === 'flip' ? 'upside' : ''} /></button>)}</div></>;
 }
 function Setup({ a, p, back, startLocal, busy }) {

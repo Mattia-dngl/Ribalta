@@ -65,6 +65,15 @@ test('sfida pubblica: due sconosciuti finiscono insieme e parte da sola', async 
   await sql`delete from app.rooms`; const us = await Promise.all(Array.from({ length: 6 }, () => user())); clock = Date.now(); const rs = []; for (const u of us.slice(0, 2)) rs.push(await call(u, 'quick', { mode: 'duel' })); assert.equal(rs[0].code, rs[1].code); const t = await call(us[2], 'quick', { mode: 'duel' }); assert.notEqual(t.code, rs[0].code);
   const s = await call(us[0], 'state', { code: rs[0].code }); assert.ok(s.v.end); clock = s.v.end + 1; assert.equal((await call(us[1], 'state', { code: rs[0].code })).v.phase, 'intro'); clock = null;
 });
+test('schermo grande: il testo della domanda arriva solo allo schermo; se sparisce torna sui telefoni', async () => {
+  const [tv, a, b] = await Promise.all([user(), user(), user()]); assert.match((await call(tv, 'create', { mode: 'attack', opts: { screen: true } })).err, /schermo grande/);
+  for (const mode of ['classic', 'fog', 'flip']) {
+    const { code } = await call(tv, 'create', { mode, opts: { screen: true, wheel: false } }); await call(a, 'join', { code }); await call(b, 'join', { code }); assert.ok((await call(tv, 'act', { code, a: { t: 'opts', o: { mode: 'attack' } } })).err); await call(tv, 'act', { code, a: { t: 'start' } });
+    const go = ph => sql`update app.rooms set state = jsonb_set(jsonb_set(state, '{end}', to_jsonb((extract(epoch from now()) * 1000 - 1000)::bigint)), '{at}', to_jsonb((extract(epoch from now()) * 1000 - 9000)::bigint)) where code = ${code} and state->>'phase' = ${ph}`;
+    for (const ph of ['intro', 'question']) { await go(ph); const [t, p, j] = [await call(tv, 'state', { code }), await call(a, 'state', { code }), await call(b, 'join', { code })]; assert.equal(t.v.phase, ph === 'intro' ? 'question' : 'reveal', mode); assert.ok(t.v.q.q.length > 1); for (const x of [p, j]) { assert.equal(x.v.q.q, ''); assert.ok(!('more' in x.v.q)); assert.equal(x.v.q.o.length, 4); assert.deepEqual(x.v.q.o, t.v.q.o); } }
+    await call(tv, 'leave', { code }); const z = await call(a, 'state', { code }); assert.equal(z.v.screen, false); assert.ok(z.v.q.q.length > 5);
+  }
+});
 test('schermo grande: conduce senza giocare e non passa la mano', async () => {
   const [tv, a, b] = await Promise.all([user('TV'), user('A2'), user('B2')]); const { code, m } = await call(tv, 'create', { mode: 'classic', opts: { screen: true } }); assert.equal(m, null); await call(a, 'join', { code }); await call(b, 'join', { code }); let r = await call(tv, 'act', { code, a: { t: 'start' } }); assert.ok(!r.err, r.err); assert.equal(r.v.players.length, 2); assert.equal(r.v.phase, 'intro'); assert.ok((await call(tv, 'act', { code, a: { t: 'answer', c: 0, i: 0 } })).err);
 });
@@ -95,3 +104,9 @@ test('niente soluzioni dal mazzo locale: domande diverse da quelle delle stanze'
 });
 test('nomi: varianti offensive respinte, cognomi veri accettati', async () => { for (const n of ['c4zzo', 'càzzo', 'coglione', 'troiona', 'porcodio', 'testadicazzo', 'c a z z o', 'str0nzo', 'negro', 'vaffanculo']) assert.ok((await signup(n)).err, n); for (const n of ['Cazzola', 'Negri Sala', 'Bitchi', 'Shitake', 'Cazzaniga', 'Montenegro', 'Ignazio', 'Penelope', 'Culotta', 'Cocò']) assert.ok((await signup(n)).tok, n); });
 test('dati malformati ovunque: mai un errore interno', async () => { const u = await user(), { code } = await call(u, 'create', { mode: 'classic' }), w = [{ toString: 1 }, [], null, true, -1, 1e99, '\0', { a: 1 }]; for (const x of w) for (const b of [{ f: 'create', mode: x }, { f: 'create', mode: 'classic', opts: { rounds: x, nteams: x, diff: x, cats: [x], wheel: x } }, { f: 'solo', mode: 'mix', bots: [x], lv: x }, { f: 'deck', mode: 'mix', opts: x }, ...['opts', 'bot', 'team', 'kick', 'answer', 'atk', 'bet', 'target', 'emote'].map(t => ({ f: 'act', code, a: { t, o: { rounds: x, mode: x }, m: x, lv: x, id: x, c: x, i: x, v: x, e: x, team: x } })), { f: 'board', scope: x }, { f: 'register', user: x, pw: x }, { f: 'save', av: { m: x, hat: x } }]) assert.doesNotMatch((await call(u, b.f, b)).err || '', /andato storto/, JSON.stringify(b)); });
+test('schermo grande che torna: riprende a condurre, non diventa giocatore', async () => {
+  const [tv, a] = await Promise.all([user(), user()]); const { code } = await call(tv, 'create', { mode: 'classic', opts: { screen: true } }); await call(a, 'join', { code }); await call(tv, 'act', { code, a: { t: 'start' } });
+  await sql`update app.rooms set state = jsonb_set(state, '{tvAt}', '1') where code = ${code}`; let r = await call(a, 'state', { code }); assert.equal(r.v.screen, false); assert.equal(r.v.host, r.pid);
+  r = await call(tv, 'state', { code }); assert.ok(!r.err, r.err); assert.equal(r.v.screen, true); assert.equal(r.m, null); assert.equal(r.v.host, r.pid); assert.equal(r.v.players.length, 1);
+  await call(tv, 'leave', { code }); r = await call(a, 'state', { code }); assert.equal(r.v.screen, false); r = await call(tv, 'join', { code }); assert.equal(r.v.screen, true); assert.equal(r.v.players.length, 1);
+});

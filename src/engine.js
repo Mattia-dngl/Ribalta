@@ -54,10 +54,15 @@ export function join(s, p, now) {
   return null;
 }
 const fresh = () => ({ score: 0, streak: 0, best: 0, ok: 0, tot: 0, quick: 0, rib: true, ribWin: 0, alive: true, cats: {}, wasLast: false });
+/** Lo schermo grande che si era perso torna a condurre, invece di entrare come giocatore. */
+export function screenBack(s, id, now) {
+  if (!id || s.tv || s.tv0 !== id || s.players[id] || MODES[s.mode].noScreen) return false;
+  Object.assign(s, { tv: id, host: id, screen: true, tvAt: now, tv0: null }); return true;
+}
 export function fixHost(s, now) {
   if (s.screen && s.tv) { // lo schermo condiviso conduce ma non gioca; se sparisce si continua sui telefoni
     if (now - (s.tvAt ?? now) < 25000) return;
-    s.tv = null; s.screen = false; s.host = null;
+    s.tv0 = s.tv; s.tv = null; s.screen = false; s.host = null;
   }
   const h = s.players[s.host];
   if (!h || h.left || (now - h.seen > (s.phase === 'lobby' ? 90000 : T.away))) { const n = humans(s).filter(p => now - p.seen <= T.away)[0] || humans(s)[0]; if (n) s.host = n.id; }
@@ -348,6 +353,7 @@ export function act(s, id, a, now, R = Math.random) {
     case 'opts': {
       if (s.phase !== 'lobby') return { err: 'Partita in corso' };
       const o = { ...a.o }; delete o.pub; delete o.screen; delete o.hold;
+      if (s.screen && MODES[o.mode]?.noScreen) return { err: 'Con lo schermo grande questa modalità non si può giocare' };
       const c = setOpts({ ...s }, o); if (live(s).length > maxOf(c)) return { err: sized(c) ? 'Siete in troppi per squadre così piccole' : 'Troppi giocatori per questa modalità' };
       setOpts(s, o); balance(s); return ok;
     }
@@ -389,8 +395,8 @@ const fogText = (s, now) => {
   const w = s.q.q.split(' '), k = Math.ceil(w.length * Math.min(1, .12 + (now - s.at) / (qTime(s) * .6)));
   return { q: w.slice(0, k).join(' '), more: k < w.length };
 };
-/** Vista pubblica: non contiene mai la risposta giusta prima della rivelazione. */
-export function view(s, now) {
+/** Vista pubblica: non contiene mai la risposta giusta prima della rivelazione. Con lo schermo grande i telefoni (pad) non ricevono il testo della domanda. */
+export function view(s, now, pad = false) {
   const v = { code: s.code, v: s.v, no: s.no, now, phase: s.phase, at: s.at, end: s.end, host: s.host, mode: s.mode, rounds: s.plan ? s.plan.length : s.rounds, setR: s.rounds, wheel: s.wheel, cats: s.cats, diff: s.diff, nteams: s.nteams, tsize: s.tsize || 0, max: maxOf(s), screen: s.screen, pub: s.pub, hold: s.hold, i: s.i, type: s.type, mods: s.mods, emo: s.emo };
   v.players = list(s).map(p => ({ id: p.id, name: p.name, av: p.av, bot: p.bot, team: p.team, score: p.score, streak: p.streak, ok: p.ok, tot: p.tot, best: p.best, alive: p.alive, rib: p.rib, left: p.left, away: !p.bot && now - p.seen > T.away }));
   if (s.phase === 'lobby') return v;
@@ -402,6 +408,7 @@ export function view(s, now) {
     if (s.phase !== 'intro') {
       Object.assign(v.q, { q: s.q.q, o: s.q.o, id: s.q.id }); v.dur = qTime(s); v.in = Object.keys(s.ans);
       if (s.phase === 'question' && s.type === 'fog') Object.assign(v.q, fogText(s, now));
+      if (pad) { v.q.q = ''; delete v.q.more; }
       if (s.phase === 'reveal') { v.q.a = s.q.a; v.last = s.last; }
     }
   }

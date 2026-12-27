@@ -193,3 +193,24 @@ details{background:#ffffff80;border-radius:18px;padding:4px 16px}details[open]{p
 @media(max-height:700px) and (orientation:portrait){.pod>.row.last{position:static}.pod>.row.last:has(.lime){order:1;margin-top:0}.pod:has(.row .lime)>.res{order:2;flex:none}.intro:has(.tgts) .spot{display:none}.intro:has(.tgts){gap:7px}.intro:has(.tgts) .lead{font-size:15px}.tgts{gap:6px}.tgts button{min-width:72px;padding:6px}.tgts b{max-width:76px;font-size:14px}.tgts .ava{width:36px!important;height:36px!important}}
 @media(max-height:500px) and (orientation:landscape){.pod>.row.last{position:static}.pod>.row.last:has(.lime){order:1;margin-top:0}.pod:has(.row .lime)>.res{order:2;flex:none}}
 @media(max-height:600px){.pod .steps span{height:52px!important}.pod .steps.ts .s2 span{height:44px!important}}
+/* schermo grande: la domanda sta solo lì, il telefono è una pulsantiera con i punteggi */
+.look{display:flex;align-items:center;gap:12px;background:#FFF7E3;border-radius:20px;padding:8px 14px;flex:none;box-shadow:0 5px 0 #17122B1f}.look .masc{width:58px;flex:none}.look b{display:block;font-size:17px;line-height:1.2}.look span{font-size:15px}
+.mini{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;flex:none}.mini li{background:#fff;border-radius:14px;padding:7px 6px;text-align:center;border-bottom:6px solid var(--k,#17122B33)}.mini span{display:block;font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mini b{font:400 19px/1.15 var(--dis)}.mini .me{background:var(--ink);color:#fff}
+.tv .pod .board{grid-template-columns:1fr 1fr;column-gap:12px}
+@media(max-height:620px) and (orientation:portrait){.look{padding:5px 12px}.look .masc{width:44px}}
+@media(max-height:500px) and (orientation:landscape){.pad{display:grid;grid-template-columns:minmax(190px,1fr) 2fr;grid-template-rows:auto 1fr auto auto;gap:7px 14px}.pad>.ans{grid-column:2;grid-row:1/4}.pad>.lights{grid-column:1/-1;grid-row:4;padding:5px 12px}.look{padding:4px 12px}.look .masc{width:44px}.look b{font-size:15px}.mini{grid-auto-flow:row;align-content:center}.mini li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 12px;border-bottom:0;border-left:8px solid var(--k,#17122B33)}}
+.ans.remote button>span{flex:0 1 auto}.pad .ans.remote button{font-size:clamp(17px,5vw,23px)}
+@media(min-width:900px) and (min-height:560px){.tv .pod{display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:auto 1fr auto;column-gap:36px;align-content:center;width:100%}.tv .pod>h1{grid-column:1/-1}.tv .pod>.steps,.tv .pod>.spot{grid-column:1;grid-row:2;align-self:end;width:100%}.tv .pod>.res{grid-column:2;grid-row:2/4;align-self:center}.tv .pod>.row.last{grid-column:1;grid-row:3;position:static;margin:0;background:none}.tv .pod .board li{min-height:42px;font-size:17px}.tv .pod .race li{padding:3px 12px 5px}}
+.tv .race .run .masc{width:34px}.tv .race li{padding-block:5px 7px}
+@media(min-width:900px) and (min-height:560px){.tv .pod{grid-template-rows:auto auto auto;row-gap:18px}.tv .pod>.steps,.tv .pod>.row.last,.tv .pod>.res{max-width:none}.tv .pod>.res{align-self:start}.tv .pod .steps .masc{width:min(100%,17vh)}}
+.steps .s4 span{height:42px}.tv .rev .board{grid-template-columns:1fr 1fr;column-gap:12px}
+@media(min-width:900px) and (min-height:560px){.tv .pod{align-content:start}.tv .pod .steps.ts .masc{width:min(100%,12vh)}}
+.mini span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.1;overflow-wrap:anywhere;font-size:13px}.mini li{display:grid;align-content:center;gap:2px}
+.pod .steps.ts span{min-height:54px}
+.tv .card.q h1.long{font-size:clamp(24px,3.3vw,48px)}@media(max-height:800px){.tv .card.q:not(.sm){margin-top:11vh}.tv .peek{width:clamp(76px,13vh,120px)}}
+@media(min-width:900px) and (min-height:560px){.tv .pod .board li,.tv .rev .board li{font-size:clamp(17px,1.5vw,28px);min-height:clamp(42px,5.6vh,60px)}.tv .pod .board .nm{font-size:inherit}.tv .race b{font-size:clamp(16px,1.5vw,28px)}}
+@media(min-width:900px) and (max-width:1180px){.tv .pod .board li{font-size:14.5px;gap:5px;padding-inline:5px 8px}.tv .pod .board .ava{width:28px!important;height:28px!important}}
+@media(max-width:360px){.mini li{padding-inline:2px}.mini span{font-size:12px;letter-spacing:-.02em}}
+@media(max-height:500px) and (orientation:landscape){.mini li{display:flex}.mini span{-webkit-line-clamp:1}}
+@media(min-width:900px) and (min-height:560px){.tv .pod>.spot{height:32vh;display:grid;place-items:center;align-self:start;overflow:hidden}.tv .pod>.spot .masc{height:30vh;width:auto}}
+.tv .pod>.spot::before,.tv .pod>.spot::after{display:none}

@@ -34,7 +34,7 @@ export const MODES = {
   mix:     { n: 'Gran Varietà', d: 'Un po\' di tutto, con la Ruota degli imprevisti.', min: 1, max: 12, rounds: 12, wheel: true, tag: 'La serata completa' },
   classic: { n: 'Classica', d: 'Domande a punti. Conta sapere e fare in fretta.', min: 1, max: 12, rounds: 10 },
   fastest: { n: 'Il primo vince', d: 'Solo il più rapido incassa.', min: 2, max: 12, rounds: 10 },
-  attack:  { n: 'Contro il tempo', d: '60 secondi, domande a raffica.', min: 1, max: 12, rounds: 1, noPass: true },
+  attack:  { n: 'Contro il tempo', d: '60 secondi, domande a raffica.', min: 1, max: 12, rounds: 1, noPass: true, noScreen: true },
   sudden:  { n: 'Morte improvvisa', d: 'Un errore e scendi dal palco.', min: 1, max: 12, rounds: 25 },
   double:  { n: 'Punti doppi', d: 'Ogni domanda raddoppia. E anche gli errori pesano.', min: 1, max: 12, rounds: 10 },
   steal:   { n: 'Ruba i punti', d: 'Scegli chi derubare, poi rispondi bene.', min: 2, max: 12, rounds: 10 },

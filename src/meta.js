@@ -1,15 +1,15 @@
 // Dati condivisi tra client e server: categorie, modalità, eventi, progressione.
 export const CATS = {
-  sport:     { n: 'Sport', m: 'Rimbo', c: '#FF7A2F', job: 'Pallone iperattivo. Vince sempre lui, a sentir lui.', win: 'Goool!', lose: 'Arbitro!!' },
+  sport:     { n: 'Sport', m: 'Rimbo', c: '#FF7A2F', job: 'Pallone da basket iperattivo. Vince sempre lui, a sentir lui.', win: 'Canestro!', lose: 'Arbitro!!' },
   musica:    { n: 'Musica', m: 'Decibella', c: '#FF5C8D', job: 'Cassa acustica con un solo volume: troppo.', win: 'Bis! Bis!', lose: 'Stecca…' },
   cinema:    { n: 'Cinema e serie TV', m: 'Ciak', c: '#27B8B0', job: 'Ciak permaloso, rifà ogni scena venti volte.', win: 'Buona la prima!', lose: 'Taglia! Taglia!' },
-  storia:    { n: 'Storia', m: 'Colonnello', c: '#CFA57F', job: 'Colonna romana in congedo, baffi d\'ordinanza.', win: 'Vittoria!', lose: 'Ai miei tempi…' },
+  storia:    { n: 'Storia', m: 'Papiro', c: '#CFA57F', job: 'Pergamena con gli occhiali. Ricorda tutto, tranne dove li ha messi.', win: 'Vittoria!', lose: 'Ai miei tempi…' },
   geografia: { n: 'Geografia', m: 'Mappo', c: '#4C9BFF', job: 'Mappamondo che si perde anche in ascensore.', win: 'Dritti alla meta!', lose: 'Ricalcolo…' },
   scienza:   { n: 'Scienza e tecnologia', m: 'Ampolla', c: '#3CC777', job: 'Beuta geniale. Esplode per l\'emozione.', win: 'Eureka!', lose: 'Bum.' },
-  attualita: { n: 'Attualità e notizie', m: 'Strillo', c: '#A08BFF', job: 'Giornale che urla i titoli anche in biblioteca.', win: 'Edizione straordinaria!', lose: 'Smentita!' },
+  attualita: { n: 'Attualità e notizie', m: 'Strillo', c: '#A08BFF', job: 'Giornale col basco, urla i titoli anche in biblioteca.', win: 'Edizione straordinaria!', lose: 'Smentita!' },
   cultura:   { n: 'Cultura generale', m: 'Lumina', c: '#F5A81C', job: 'La lampadina capocomica. Le idee sono tutte sue.', win: 'Che illuminazione!', lose: 'Fulminata…' },
-  cibo:      { n: 'Cibo e curiosità', m: 'Ravio', c: '#FF6A55', job: 'Raviolo gonfio d\'orgoglio e di ricotta.', win: 'Al bacio!', lose: 'Scotto!' },
-  gaming:    { n: 'Gaming e videogiochi', m: 'Pixello', c: '#B7DB2B', job: 'Creaturina a 16 pixel, zero vite di scorta.', win: 'Livello superato!', lose: 'Game over' },
+  cibo:      { n: 'Cibo e curiosità', m: 'Zuccherina', c: '#FF6A55', job: 'Cupcake con la panna montata. Un po\' montata anche lei.', win: 'Al bacio!', lose: 'Tutto sgonfio…' },
+  gaming:    { n: 'Gaming e videogiochi', m: 'Zorbi', c: '#B7DB2B', job: 'Alieno atterrato per una partita veloce. Sette anni fa.', win: 'Livello superato!', lose: 'Game over' },
 };
 export const CAT_IDS = Object.keys(CATS);
 

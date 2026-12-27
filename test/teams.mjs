@@ -15,7 +15,7 @@ const cnt = p => p.$$eval('.tcol', e => e.map(x => x.querySelectorAll('li:not(.e
 // l'ultimo telefono cambia squadra e tutti lo vedono (con posti contati prima si libera un posto)
 if (!process.env.SZ) { const L = ps[N - 1]; await L.waitForTimeout(500); const cur = await L.$$eval('.tcol', e => e.findIndex(x => x.classList.contains('mine'))), to = (cur + 1) % SQ; await L.locator('.thead').nth(to).click(); await L.waitForSelector(`.tcol:nth-child(${to + 1}).mine`); await h.waitForFunction(([i, n]) => document.querySelectorAll('.tcol')[i].textContent.includes(n), [to, nm[N - 1]]); must(true, 'cambio squadra visto dal capocomico'); } await h.click('text=Mescola le squadre'); await h.waitForTimeout(1500); must(Math.max(...await cnt(h)) - Math.min(...await cnt(h)) <= 1, 'mescolate: ' + await cnt(h));
 await h.evaluate(() => document.querySelector('.game>section').scrollTo(0, 0)); await shot(h, 'lobby'); if (ps[1] !== h) await shot(ps[1], 'lobby2'); await h.evaluate(() => document.querySelector('.cats').scrollIntoView()); await h.waitForTimeout(500); await shot(h, 'categorie');
-await h.click('fieldset:has(legend:text-is("Domande")) button:text-is("6")'); await h.click('text=Via al sipario');
+await h.click('fieldset:has(legend:text-is("Domande")) button:text-is("6")'); await h.click('text=Via al sipario'); await h.waitForSelector('.ph-lobby', { state: 'detached' });
 const all = TV ? [h, ...ps] : ps; let seen = '', q = 0, rev = 0, bad = 0, lag = []; const end = Date.now() + 200000;
 while (Date.now() < end) {
   const s = await ph(h); if (s === 'podium') break;

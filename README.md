@@ -25,3 +25,7 @@ npm test           # richiede src/questions.json e un database di prova
 ```
 
 Il sito pubblicato è il contenuto del ramo `gh-pages`.
+
+## Mascotte
+
+Le animazioni in `public/m` sono fogli di fotogrammi ricavati dai modelli 3D con gli script in `tools/mascotte` (`r.mjs` rende i fotogrammi, `h.mjs` gli accessori, `build.py` monta i fogli e calcola dove poggiano gli accessori). Il componente `Masc` in `src/mascots.jsx` li disegna su canvas.

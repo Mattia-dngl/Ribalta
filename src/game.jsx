@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CATS, ROUNDS, MODES, WHEEL, WHEEL_IDS, RIB_OK, TEAMS, BADGES, MISSIONS, EMOTES, CAT_IDS } from './meta.js';
-import { Masc, Icon, Shape, Coin } from './mascots.jsx';
+import { Masc, warm, Icon, Shape, Coin } from './mascots.jsx';
 import { topModal, Btn, Ava, Lights, Modal, Confetti, Count, lastSeen, forget, remember, fmt, toast, Bar } from './ui.jsx';
 import { play, buzz, music } from './sound.js';
 import { Lobby } from './lobby.jsx';
@@ -51,12 +51,13 @@ export function Game({ room, exit, share }) {
     {room.paused && !ask ? <Modal title="In pausa" onClose={() => room.pause(false)}><p>Hai cambiato schermata: ho fermato il tempo.</p><div class="row"><Btn k="pri" icon="play" onClick={() => room.pause(false)}>Riprendi</Btn></div></Modal> : null}
   </main>;
 }
+const LOOK = ['talk'], JOY = ['happy', 'dance', 'giro'], bad = q => q.d === 1 ? 'angry' : 'sad'; // il pubblico in attesa, e tre modi di festeggiare
 const Blank = ({ t, exit }) => <section class="mid"><Masc id="geografia" mood="sad" size={170} /><h1>{t}</h1><Btn k="pri" onClick={exit}>Torna alla home</Btn></section>;
-const Emotes = ({ room, me }) => <div class="emo" role="group" aria-label="Reazioni">{EMOTES.map(e => <button type="button" key={e} aria-label={{ happy: 'Contento', laugh: 'Risata', angry: 'Arrabbiato', sad: 'Triste', shock: 'Sorpreso' }[e]} onClick={() => { play('tap'); room.act({ t: 'emote', e }); }}><Masc id={me?.av.m} mood={e} /></button>)}</div>;
+const Emotes = ({ room, me }) => <div class="emo" role="group" aria-label="Reazioni">{EMOTES.map(e => <button type="button" key={e} aria-label={{ happy: 'Contento', laugh: 'Risata', angry: 'Arrabbiato', sad: 'Triste', shock: 'Sorpreso' }[e]} onClick={() => { play('tap'); room.act({ t: 'emote', e }); }}><Masc id={me?.av.m} mood={e} shadow={false} /></button>)}</div>;
 function Flying({ v }) {
   const seen = useRef({}), [fl, set] = useState([]);
   useEffect(() => { for (const id in v.emo) { const x = v.emo[id]; if (seen.current[id] !== x.at) { const first = !(id in seen.current) && v.now - x.at > 3000; seen.current[id] = x.at; if (!first) { const k = id + x.at, p = v.players.find(q => q.id === id); if (p) { set(a => [...a.slice(-7), { k, p, e: x.e, l: 8 + (x.at % 70) }]); setTimeout(() => set(a => a.filter(q => q.k !== k)), 2400); } } } } }, [v]);
-  return <div class="fly" aria-hidden="true">{fl.map(x => <div key={x.k} style={{ left: x.l + '%' }}><Masc id={x.p.av.m} hat={x.p.av.hat} mood={x.e} size={70} /><b>{x.p.name}</b></div>)}</div>;
+  return <div class="fly" aria-hidden="true">{fl.map(x => <div key={x.k} style={{ left: x.l + '%' }}><Masc id={x.p.av.m} hat={x.p.av.hat} mood={x.e} size={70} shadow={false} /><b>{x.p.name}</b></div>)}</div>;
 }
 const heads = (n, tot) => `${n} di ${tot} ${n === 1 ? 'ha' : 'hanno'} risposto`;
 const Mods = ({ v, me }) => <>{v.mode === 'duel' && v.i >= v.setR && <span class="chip red">Spareggio</span>}{v.mode === 'teams' && me && <span class="chip" style={{ background: TEAMS[me.team].c, boxShadow: '0 0 0 3px #fff' }}>Giochi con: {TEAMS[me.team].n}</span>}{v.mods?.mult === 2 && <span class="chip">Vale doppio</span>}{v.mods?.turbo && <span class="chip">Turbo: metà tempo</span>}{v.mods?.shield && <span class="chip">Scudo: nessuno perde punti</span>}{v.mods?.last3 && <span class="chip">{v.mods.last3.includes(me?.id) ? 'Per te vale triplo' : 'Triplo per chi è ultimo'}</span>}</>;
@@ -75,18 +76,19 @@ function Intro({ room, me, tv }) {
   const v = room.v, fin = v.q?.cat || me?.av.m || 'cultura', R = ROUNDS[v.type];
   // Le mascotte sfilano veloci e si fermano sulla categoria della domanda
   const calm = document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches, N = 9, off = CAT_IDS.indexOf(fin);
-  const [k, setK] = useState(() => calm || !v.q || room.now() - v.at > 1200 ? N : 0), on = k >= N, cat = on ? fin : CAT_IDS[(off + 10 - N % 10 + k) % 10], c = v.q && CATS[cat];
+  const [k, setK] = useState(() => calm || !v.q || room.now() - v.at > 1200 ? N : 0), [fresh] = useState(k < N), on = k >= N, cat = on ? fin : CAT_IDS[(off + 10 - N % 10 + k) % 10], c = v.q && CATS[cat];
+  useEffect(() => warm(fin, ['enter', 'point', 'idle']), []);
   useEffect(() => { if (on || room.paused) return; const t = setTimeout(() => { setK(k + 1); if (k + 1 === N) play('lock'); }, 60 + k * 14); return () => clearTimeout(t); }, [k, !!room.paused]);
-  return <section class={'mid intro' + (on ? ' on' : '')}><div class="spot rays" style={{ '--k': c?.c }}><Masc key={cat} id={cat} mood={on ? 'happy' : 'shock'} cls={on ? 'land' : 'roll1'} /></div>
+  return <section class={'mid intro' + (on ? ' on' : '')}><div class="spot rays" style={{ '--k': c?.c }}><Masc key={cat + on} id={cat} mood={on ? 'point' : 'shock'} enter={on && fresh} still={!on} cls={on ? '' : 'roll1'} /></div>
     <h1>{R.n}</h1><p class="lead">{R.d}</p>
-    <div class="chips">{c && <span class="chip ink cat"><Masc id={cat} size={24} />{c.n}</span>}{v.q && <span class="chip">{['', 'Facile', 'Media', 'Difficile'][v.q.d]}</span>}<Mods v={v} me={me} /></div>
+    <div class="chips">{c && <span class="chip ink cat"><Masc id={cat} size={24} still shadow={false} />{c.n}</span>}{v.q && <span class="chip">{['', 'Facile', 'Media', 'Difficile'][v.q.d]}</span>}<Mods v={v} me={me} /></div>
     {!v.hold && !tv && <Choices room={room} me={me} />}
     {me && !me.alive && <p class="chip">Sei fuori: guarda come va a finire</p>}</section>;
 }
 function Hand({ room, me }) {
   const v = room.v, n = room.humans.length;
-  return <section class="mid hand"><div class="spot"><Masc id={me.av.m} hat={me.av.hat} mood="happy" /></div><h1>{me.name}, tocca a te</h1><p class="lead">{n > 1 ? 'Prendi il telefono e non far sbirciare gli altri.' : ''}</p>
-    <div class="chips"><span class="chip ink cat"><Masc id={v.q.cat} size={24} />{CATS[v.q.cat].n}</span><span class="chip">{ROUNDS[v.type].n}</span><Mods v={v} me={me} /></div>
+  return <section class="mid hand"><div class="spot"><Masc id={me.av.m} hat={me.av.hat} mood="point" enter /></div><h1>{me.name}, tocca a te</h1><p class="lead">{n > 1 ? 'Prendi il telefono e non far sbirciare gli altri.' : ''}</p>
+    <div class="chips"><span class="chip ink cat"><Masc id={v.q.cat} size={24} still shadow={false} />{CATS[v.q.cat].n}</span><span class="chip">{ROUNDS[v.type].n}</span><Mods v={v} me={me} /></div>
     <Choices room={room} me={me} /><Btn k="pri big" icon="play" onClick={() => room.ready()}>Sono pronto</Btn></section>;
 }
 const Opts = ({ q, pick, onPick, right, wrongPick, flip, remote, by }) => <div class={'ans' + (remote ? ' remote' : '')}>{q.o.map((o, i) => <button type="button" key={i} disabled={!onPick} class={`a${i} ${pick === i ? 'mine' : ''} ${right === i ? (flip ? 'ko' : 'ok') : right !== undefined ? (wrongPick === i ? (flip ? 'ok' : 'ko') : 'dim') : pick !== undefined && pick !== null && pick !== i ? 'dim' : ''}`} style={{ '--i': i }} onClick={() => onPick?.(i)}>{by?.[i]?.length > 0 && <span class="mates" aria-label={by[i].map(p => p.name).join(', ')}>{by[i].slice(0, 5).map(p => <Ava key={p.id} av={p.av} s={28} />)}</span>}<i><Shape i={i} s={remote ? 44 : 22} /></i><span>{o}{flip && right === i && <small>Era quella da evitare</small>}{right !== undefined && !flip && right === i && <em class="sr">, risposta giusta</em>}{right !== undefined && wrongPick === i && <em class="sr">, la tua scelta</em>}</span>{right === i && <Icon n={flip ? 'x' : 'check'} />}{right !== undefined && wrongPick === i && right !== i && <Icon n={flip ? 'check' : 'x'} />}</button>)}</div>;
@@ -99,12 +101,13 @@ function Mini({ v, me }) {
 function Question({ room, me, tv }) {
   const v = room.v, q = v.q, [sel, setSel] = useState(room.m?.c), [out, setOut] = useState(null);
   const c = room.m?.c ?? sel, canAns = !tv && me && me.alive, done = c !== undefined || out;
+  useEffect(() => warm(q.cat, ['idle', JOY[v.i % 3], bad(q)]), []);
   const ans = async i => { if (done) return; setSel(i); play('lock'); buzz(20); const r = await room.act({ t: 'answer', c: i, i: v.i }); if (r?.err !== undefined) { setSel(undefined); if (r.err && !r.net) setOut(r.err); else toast(r.err); } };
   const inn = v.players.filter(p => !p.left && p.alive).sort((a, b) => v.mode === 'teams' ? a.team - b.team : 0), remote = v.screen && !tv, mt = room.m?.mates, by = mt && [0, 1, 2, 3].map(i => v.players.filter(p => mt[p.id] === i));
   return <section class={'ques' + (remote ? ' pad' : '')}>
-    {remote ? <div class="look"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} /><div><b>{v.type === 'flip' ? 'Scegli una risposta sbagliata' : 'La domanda è sullo schermo grande'}</b><span>{CATS[q.cat].n}</span></div></div> :
+    {remote ? <div class="look"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} extra={LOOK} /><div><b>{v.type === 'flip' ? 'Scegli una risposta sbagliata' : 'La domanda è sullo schermo grande'}</b><span>{CATS[q.cat].n}</span></div></div> :
     <div class={'card q' + (v.type === 'flip' ? ' flipq' : '')}>{v.type === 'flip' && <strong class="warn"><Icon n="flip" s={18} />Scegli una risposta sbagliata</strong>}<h1 class={q.q.length > 85 ? 'long' : ''} aria-live={v.type === 'fog' ? 'off' : 'polite'}>{q.q}{q.more && <i class="fog">…</i>}</h1>
-      <span class="qcat">{CATS[q.cat].n}</span><div class="peek"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} /></div></div>}
+      <span class="qcat">{CATS[q.cat].n}</span><div class="peek"><Masc id={q.cat} mood={done ? 'shock' : 'idle'} extra={LOOK} shadow={false} /></div></div>}
     <Opts q={q} pick={c ?? undefined} onPick={canAns && !done ? ans : null} remote={remote} by={by} />
     {remote && <Mini v={v} me={me} />}
     <p class="wait" aria-live="polite">{!canAns ? tv ? heads(v.in.length, inn.length) : 'Sei fuori: tifa per qualcuno' : out ? out : done && !v.hold && inn.length > 1 ? `Risposta chiusa. ${heads(v.in.length, inn.length)}` : v.type === 'fog' && !done ? 'Prima rispondi, più vale' : ' '}</p>
@@ -114,7 +117,7 @@ function Question({ room, me, tv }) {
 function Board({ v, meId, res, max = 5 }) {
   const by = Object.fromEntries(v.players.map(p => [p.id, p])), top = Math.max(1, ...v.players.map(p => p.score));
   let r = v.rank.filter(x => by[x.id]); if (r.length > max) { const i = r.findIndex(x => x.id === meId); r = i < max ? r.slice(0, max) : [...r.slice(0, max - 1), r[i]]; }
-  return <ol class="board">{r.map(x => { const p = by[x.id], g = res?.[p.id]; return <li key={p.id} class={p.id === meId ? 'me' : ''}><b class="pos">{x.r}</b><Ava av={p.av} s={36} off={!p.alive || p.away} mood={g ? g.ok ? 'happy' : 'sad' : 'idle'} /><span class="nm">{v.mode === 'teams' && <i class="dot" style={{ background: TEAMS[p.team].c }} />}{p.name}</span><Fill k={'b' + p.id} v={p.score / top} />{g && g.pts !== 0 && <em class={g.pts > 0 ? 'up' : 'dn'}>{g.pts > 0 ? '+' : '−'}{fmt(Math.abs(g.pts))}</em>}<b class="pt"><Count k={'p' + p.id} v={p.score} /></b></li>; })}</ol>;
+  return <ol class="board">{r.map(x => { const p = by[x.id], g = res?.[p.id]; return <li key={p.id} class={p.id === meId ? 'me' : ''}><b class="pos">{x.r}</b><Ava av={p.av} s={36} off={!p.alive || p.away} live mood={g ? g.ok ? 'happy' : 'sad' : 'idle'} /><span class="nm">{v.mode === 'teams' && <i class="dot" style={{ background: TEAMS[p.team].c }} />}{p.name}</span><Fill k={'b' + p.id} v={p.score / top} />{g && g.pts !== 0 && <em class={g.pts > 0 ? 'up' : 'dn'}>{g.pts > 0 ? '+' : '−'}{fmt(Math.abs(g.pts))}</em>}<b class="pt"><Count k={'p' + p.id} v={p.score} /></b></li>; })}</ol>;
 }
 /** Barra che riparte dalla lunghezza vista l'ultima volta. */
 function Fill({ k, v, children, cls = 'fill' }) { const [w, set] = useState(() => lastSeen('n' + k, 0)); useEffect(() => { const t = setTimeout(() => set(v), 60); Fill.put(k, v); return () => clearTimeout(t); }, [v]); return <i class={cls} style={{ width: w * 100 + '%' }}>{children}</i>; }
@@ -126,9 +129,9 @@ function Race({ v, res }) {
 }
 function Reveal({ room, me, tv, alone }) {
   const v = room.v, q = v.q, L = v.last, r = L.res[room.me], c = CATS[q.cat], many = v.players.filter(p => !p.left).length > 1, group = tv || v.hold;
-  const anyOk = Object.values(L.res).some(x => x.ok), good = group ? anyOk : r?.ok, moodBad = q.d === 1 ? 'angry' : 'sad';
+  const anyOk = Object.values(L.res).some(x => x.ok), good = group ? anyOk : r?.ok, moodBad = bad(q);
   return <section class={'rev ' + (good ? 'good' : 'bad') + (v.teams ? ' tm' : '')}>
-    <div class="react"><Masc id={q.cat} mood={good ? 'happy' : moodBad} dance={good ? 'salto' : 'no'} /><div class="say"><h1>{good ? c.win : c.lose}</h1>{!group && r && !r.out && <span>{r.pts > 0 ? '+' : r.pts < 0 ? '−' : ''}{fmt(Math.abs(r.pts))} punti</span>}{!group && r?.tags.map(t => <small key={t}>{t}</small>)}{v.type === 'mystery' && <small>Valeva {fmt(L.mv)} punti</small>}{!group && r && !r.out && r.c === null && <small>Nessuna risposta</small>}</div></div>
+    <div class="react"><Masc id={q.cat} mood={good ? JOY[v.i % 3] : moodBad} /><div class="say"><h1>{good ? c.win : c.lose}</h1>{!group && r && !r.out && <span>{r.pts > 0 ? '+' : r.pts < 0 ? '−' : ''}{fmt(Math.abs(r.pts))} punti</span>}{!group && r?.tags.map(t => <small key={t}>{t}</small>)}{v.type === 'mystery' && <small>Valeva {fmt(L.mv)} punti</small>}{!group && r && !r.out && r.c === null && <small>Nessuna risposta</small>}</div></div>
     {!(v.screen && !tv) && <div class="card q sm"><h2>{q.q}</h2></div>}
     <Opts q={q} right={q.a} wrongPick={r && !group ? r.c : undefined} flip={v.type === 'flip'} />
     {v.teams && <Race v={v} res={L.res} />}
@@ -157,7 +160,7 @@ function Attack({ room, me, tv }) {
   const n = v.rank.length, pos = v.rank.find(x => x.id === room.me)?.r, off = busy === a.i || left > 0;
   return <section class="ques">
     <div class="fx" aria-live="polite">{fx && <span key={fx.k} class={fx.ok ? 'ok' : 'ko'}>{fx.ok ? `Giusto! +${fx.pts}` : `Era: ${fx.o}`}</span>}{a.combo > 1 && <span class="chip ink">Serie {a.combo}</span>}</div>
-    <div class="card q" key={a.i}><h1 class={a.q.length > 85 ? 'long' : ''}>{a.q}</h1><div class="peek"><Masc id={a.cat} mood={fx ? fx.ok ? 'happy' : 'sad' : 'idle'} /></div></div>
+    <div class="card q" key={a.i}><h1 class={a.q.length > 85 ? 'long' : ''}>{a.q}</h1><div class="peek"><Masc id={a.cat} mood={fx ? fx.ok ? 'happy' : 'sad' : 'idle'} shadow={false} /></div></div>
     <div class={left > 0 && fx && !fx.ok ? 'locked' : ''}><Opts key={'o' + a.i} q={a} onPick={off ? null : go} /></div>
     <p class="wait">{n > 1 ? `Sei ${pos}° su ${n}` : ' '}</p>
     <Lights room={room} n={15} /></section>;

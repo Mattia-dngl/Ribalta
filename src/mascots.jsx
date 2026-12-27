@@ -1,59 +1,100 @@
-import { CATS } from './meta.js';
-const INK = '#17122B';
-// Corpo di ogni mascotte: b = disegno, e = [x occhi, y occhi, distanza], m = y bocca, h = [x, y] cima della testa
-const B = {
-  sport: { e: [60, 56, 13], m: 72, h: [60, 28], b: <g><circle cx="60" cy="62" r="35" fill="#FF7A2F" /><path d="M60 27a35 35 0 0 1 0 70c22-14 22-56 0-70z" fill="#E85F14" opacity=".55" /><path d="M25 62h12M83 62h12M60 27v8M60 89v8M35 37c9 7 12 14 12 25s-3 18-12 25M85 37c-9 7-12 14-12 25s3 18 12 25" fill="none" stroke={INK} stroke-width="2.6" stroke-linecap="round" opacity=".75" /><path d="M27.500 49q32-14 65 0l-1.500-7q-31-13-62 0z" fill="#FFF6E0" /><path d="M29 45.500q31-13 62 0" stroke="#E3263A" stroke-width="2.400" fill="none" /></g> },
-  musica: { e: [60, 48, 13], m: 63, h: [60, 26], b: <g><rect x="30" y="26" width="60" height="72" rx="11" fill="#FF5C8D" /><path d="M79 26h0a11 11 0 0 1 11 11v50a11 11 0 0 1-11 11z" fill="#D93A6E" /><circle cx="60" cy="80" r="14.500" fill={INK} /><circle class="woof" cx="60" cy="80" r="9.500" fill="#FFCB1F" /><circle cx="60" cy="80" r="3.500" fill={INK} /><circle cx="36" cy="32" r="1.800" fill={INK} /><circle cx="84" cy="32" r="1.800" fill={INK} /><circle cx="36" cy="92" r="1.800" fill={INK} /><circle cx="84" cy="92" r="1.800" fill={INK} /></g> },
-  cinema: { e: [60, 62, 13], m: 78, h: [60, 25], b: <g><rect x="26" y="46" width="68" height="50" rx="7" fill="#27B8B0" /><path d="M86 46h1a7 7 0 0 1 7 7v36a7 7 0 0 1-7 7h-8z" fill="#178F89" /><rect x="26" y="43" width="68" height="9" rx="3" fill={INK} /><path d="M34 43l5 9h8l-5-9zM51 43l5 9h8l-5-9zM68 43l5 9h8l-5-9z" fill="#FFF6E0" /><g class="clap"><rect x="26" y="31" width="68" height="10" rx="3" fill={INK} /><path d="M39 31l-5 10h8l5-10zM56 31l-5 10h8l5-10zM73 31l-5 10h8l5-10z" fill="#FFF6E0" /></g></g> },
-  storia: { e: [60, 55, 11], m: 74, h: [60, 25], b: <g><rect x="38" y="38" width="44" height="54" fill="#F3D9A0" /><path d="M72 38h10v54H72z" fill="#D9A84A" /><path d="M46 78v14M54 82v10M62 82v10M70 78v14" stroke="#B9822A" stroke-width="3" stroke-linecap="round" /><path d="M29 26h62v7q0 7-8 7H37q-8 0-8-7z" fill="#E0A63A" /><circle cx="34" cy="36" r="7" fill="#E0A63A" stroke="#B9822A" stroke-width="2.500" /><circle cx="86" cy="36" r="7" fill="#E0A63A" stroke="#B9822A" stroke-width="2.500" /><circle cx="34" cy="36" r="2" fill="#B9822A" /><circle cx="86" cy="36" r="2" fill="#B9822A" /><rect x="32" y="90" width="56" height="8" rx="3" fill="#E0A63A" /></g>, over: <path d="M60 66c-4-4-11-3-13 1-1 3-5 4-8 1 1 7 12 9 21 3 9 6 20 4 21-3-3 3-7 2-8-1-2-4-9-5-13-1z" fill="#6B4312" /> },
-  geografia: { e: [60, 57, 13], m: 73, h: [60, 28], b: <g><path d="M60 22a40 40 0 1 1-28 68" fill="none" stroke="#E0A63A" stroke-width="5" stroke-linecap="round" /><circle cx="60" cy="62" r="34" fill="#4C9BFF" /><path d="M60 28a34 34 0 0 1 0 68c18-16 18-52 0-68z" fill="#2B78DB" opacity=".5" /><path d="M34 41c7-8 15-11 21-11 3 5-3 8-8 9-2 5-8 6-13 2zM29 72c6-3 11 0 14 5s-1 11-3 12c-5-4-9-9-11-17zM76 33c8 4 13 10 16 17-6 3-9-1-13-4s-7-8-3-13zM80 84c-3-4 0-9 5-10 3-1 6-1 7 0-2 6-6 11-10 14z" fill="#3CC777" /></g> },
-  scienza: { e: [60, 66, 12], m: 81, h: [60, 20], b: <g><path d="M49 24h22v20l19 41q5 13-9 13H39q-14 0-9-13l19-41z" fill="#E6FBEF" /><path d="M42.500 58h35L90 85q5 13-9 13H39q-14 0-9-13z" fill="#3CC777" /><path d="M42.500 58q9-5 17.500 0t17.500 0l2 5H40.200z" fill="#7BE5A6" /><path d="M71 44l19 41q5 13-9 13h-6q9-3 5-13L66 50V24h5z" fill="#1E9A55" opacity=".35" /><rect x="45" y="20" width="30" height="7" rx="3.500" fill="#BFEBD1" /><g class="bub" fill="#E6FBEF"><circle cx="54" cy="52" r="3" /><circle cx="65" cy="46" r="2.200" /><circle cx="59" cy="37" r="2.600" /></g></g> },
-  attualita: { e: [60, 57, 13], m: 72, h: [60, 28], b: <g><path d="M30 34h60v58q0 6-6 6H36q-6 0-6-6z" fill="#FFF6E0" /><path d="M80 34h10v58q0 6-6 6h-4z" fill="#D9CDEE" /><path d="M30 34h60v10H30z" fill="#A08BFF" /><path d="M37 85h20M37 91h20M63 85h20M63 91h14" stroke="#A9A0BF" stroke-width="2.800" stroke-linecap="round" /><path d="M32 35q2-15 28-15t28 15z" fill="#6A50DB" /><path d="M28 36q32-9 66 1-9 5-33 4t-33-5z" fill="#4C35B0" /><circle cx="60" cy="20" r="3" fill="#4C35B0" /></g> },
-  cultura: { e: [60, 52, 12], m: 67, h: [60, 20], b: <g><path class="ray" d="M60 6v7M24 20l5 5M96 20l-5 5M10 52h7M103 52h7" stroke="#FFF6E0" stroke-width="5" stroke-linecap="round" /><path d="M60 20c20 0 34 14 34 32 0 14-9 20-14 30H40c-5-10-14-16-14-30 0-18 14-32 34-32z" fill="#FFCB1F" /><path d="M66 20.500c17 2 28 15 28 31.500 0 14-9 20-14 30H68c5-10 13-18 13-31S75 26 66 20.500z" fill="#F0A800" opacity=".6" /><path d="M38 36q5-8 13-9" stroke="#FFF6E0" stroke-width="5" stroke-linecap="round" fill="none" /><rect x="42" y="82" width="36" height="7" rx="3" fill="#8B87A3" /><rect x="45" y="89" width="30" height="7" rx="3" fill="#6B6785" /></g> },
-  cibo: { e: [60, 56, 13], m: 72, h: [60, 28], b: <g><path d="M31 30q5-6 10 0 5-6 9.500 0 5-6 9.500 0 5-6 9.500 0 5-6 9.500 0 5-6 10 0 6 5 0 10 6 5 0 9.500 6 5 0 9.500 6 5 0 9.500 6 5 0 9.500 6 5 0 10-5 6-10 0-5 6-9.500 0-5 6-9.500 0-5 6-9.500 0-5 6-9.500 0-5 6-10 0-6-5 0-10-6-5 0-9.500-6-5 0-9.500-6-5 0-9.500-6-5 0-9.500-6-5 0-10z" fill="#F6D58A" /><rect x="37" y="36" width="46" height="46" rx="15" fill="#FFE9B5" /><path d="M72 37q11 3 11 15v15q0 15-15 15 9-6 9-19V52q0-10-5-15z" fill="#EDBE62" opacity=".6" /><path d="M45 34c-3-9 6-15 14-10 6-7 18-1 14 9-6 6-10-1-14 3s-10 5-14-2z" fill="#E8432E" /><path d="M60 22q3-8 11-7-2 7-11 7z" fill="#3CC777" /></g> },
-  gaming: { e: [60, 56, 12], m: 71, h: [60, 28], b: <g><path d="M42 28h36v6h6v6h6v42h-6v6h-6v10H66v-7H54v7H42V88h-6v-6h-6V40h6v-6h6z" fill="#B7DB2B" /><path d="M78 34h6v6h6v42h-6v6h-6v10h-6V82h6V34z" fill="#8CAF10" /><path d="M42 34h12v6H42z" fill="#E6F79A" /><path d="M42 82h6v6h-6zM54 82h6v6h-6zM66 82h6v6h-6z" fill="#5E7805" /><path d="M36 22h6v6h-6zM78 22h6v6h-6z" fill="#8CAF10" /></g> },
-};
-const HAT = {
-  tuba: <g><path d="M-14-24h28l-2 22h-24z" fill={INK} /><path d="M-13-9h26l-.500 6h-25z" fill="#E3263A" /><rect x="-21" y="-4" width="42" height="6" rx="3" fill={INK} /></g>,
-  party: <g><path d="M0-28L13 1h-26z" fill="#E3263A" /><path d="M-5-16l12-5 3 7-18 8zM-11-3L11-9l2 7-4 3h-22z" fill="#FFF6E0" /><circle cy="-28" r="4.500" fill="#4C9BFF" /></g>,
-  crown: <g><path d="M-18 2l-3-20 10 8L0-24l11 14 10-8-3 20z" fill="#FFCB1F" stroke={INK} stroke-width="2.200" stroke-linejoin="round" /><circle cy="-6" r="3" fill="#E3263A" /></g>,
-  alloro: <g fill="#2FA35F"><ellipse cx="-18" cy="6" rx="8" ry="4" transform="rotate(-60 -18 6)" /><ellipse cx="-14" cy="-3" rx="8" ry="4" transform="rotate(-35 -14 -3)" /><ellipse cx="-5" cy="-8" rx="8" ry="4" transform="rotate(-10 -5 -8)" /><ellipse cx="18" cy="6" rx="8" ry="4" transform="rotate(60 18 6)" /><ellipse cx="14" cy="-3" rx="8" ry="4" transform="rotate(35 14 -3)" /><ellipse cx="5" cy="-8" rx="8" ry="4" transform="rotate(10 5 -8)" /></g>,
-};
-const arm = { idle: ['M28 68q-13 4-13 16', 'M92 68q13 4 13 16', 15, 85, 105, 85], happy: ['M28 64q-15-6-14-24', 'M92 64q15-6 14-24', 14, 39, 106, 39], laugh: ['M28 68q-14 10-1 15', 'M92 68q14 10 1 15', 30, 83, 90, 83], sad: ['M29 70q-7 9-6 22', 'M91 70q7 9 6 22', 23, 93, 97, 93], angry: ['M28 68q-19 5-2 17', 'M92 68q19 5 2 17', 28, 85, 92, 85], shock: ['M28 66q-10 0-12-14', 'M92 66q10 0 12-14', 16, 51, 104, 51] };
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { CATS, CAT_IDS } from './meta.js';
+import F from './m/fogli.json';
+/* Mascotte 3D: ogni animazione è un foglio di fotogrammi (public/m), disegnato su un canvas insieme all'accessorio.
+   I fogli nascono dai modelli con tools/mascotte. Un solo ciclo disegna tutte le mascotte visibili. */
+const INK = '#17122B', W = 384, H = 480, DIR = import.meta.env.BASE_URL + 'm/', RATE = { idle: 12, sad: 12, laugh: 24, giro: 24 }, MOODS = ['idle', 'happy', 'laugh', 'sad', 'angry', 'shock'];
+const ONCE = { enter: 1, point: 1 }, STILL = { giro: 'happy', dance: 'laugh', enter: 'idle', talk: 'idle', point: 'happy' };
+const DANCE = { salto: 'happy', giro: 'giro', dondolo: 'dance', capriola: 'laugh', ribalta: 'dance', disco: 'dance' };
+// accessorio: posizione nella traccia (testa, occhi, orecchie, collo, alloro) e se è tondo, cioè uguale da ogni lato
+const HAT = { tuba: [0, 1], party: [0, 1], crown: [0, 1], occhiali: [1], cuffie: [2], papillon: [3], alloro: [4] }, HU = 148.15, HX = 200, HY = 288.9;
+const tracks = import.meta.glob(['./m/*.json', '!./m/fogli.json']), track = {};
+const trackOf = id => track[id] || (track[id] = { d: null, p: tracks[`./m/${id}.json`]().then(x => { track[id].d = x.default; }).catch(() => { delete track[id]; }) });
 
-function Face({ x, y, g, my, mood, shades }) {
-  const L = x - g, R = x + g;
-  const eye = cx => mood === 'happy' || mood === 'laugh'
-    ? <path d={`M${cx - 6} ${y + 2}q6-9 12 0`} fill="none" stroke={INK} stroke-width="3.600" stroke-linecap="round" />
-    : <g class="eye"><ellipse cx={cx} cy={y} rx={mood === 'shock' ? 8.500 : 7} ry={mood === 'shock' ? 10 : 8.500} fill="#fff" stroke={INK} stroke-width="1.600" /><circle class="pup" cx={cx + (mood === 'sad' ? 0 : 1)} cy={y + (mood === 'sad' ? 3 : 1)} r={mood === 'shock' ? 2.500 : 4} fill={INK} /><circle cx={cx + 2.500} cy={y - 1} r="1.300" fill="#fff" /></g>;
-  const brow = { angry: `M${L - 8} ${y - 13}l14 6M${R + 8} ${y - 13}l-14 6`, sad: `M${L - 7} ${y - 8}l12-6M${R + 7} ${y - 8}l-12-6` }[mood];
-  const mouth = {
-    idle: <path d={`M${x - 7} ${my}q7 6 14 0`} fill="none" stroke={INK} stroke-width="3" stroke-linecap="round" />,
-    happy: <g><path d={`M${x - 11} ${my - 3}h22q-1 14-11 14t-11-14z`} fill={INK} /><path d={`M${x - 6} ${my + 7}q6-5 12 0-2 4-6 4t-6-4z`} fill="#FF5C8D" /></g>,
-    laugh: <g><path d={`M${x - 13} ${my - 4}h26q-1 17-13 17t-13-17z`} fill={INK} /><path d={`M${x - 10} ${my - 4}h20l-1 4h-18z`} fill="#fff" /></g>,
-    sad: <g><path d={`M${x - 7} ${my + 5}q7-8 14 0`} fill="none" stroke={INK} stroke-width="3" stroke-linecap="round" /><path class="tear" d={`M${R + 6} ${y + 8}q5 7 0 9-5-2 0-9z`} fill="#8AD3FF" /></g>,
-    angry: <path d={`M${x - 9} ${my + 4}l4.500-4 4.500 4 4.500-4 4.500 4`} fill="none" stroke={INK} stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />,
-    shock: <ellipse cx={x} cy={my + 3} rx="5" ry="7" fill={INK} />,
-  }[mood];
-  return <g>{eye(L)}{eye(R)}{brow && <path d={brow} stroke={INK} stroke-width="3.600" stroke-linecap="round" />}{mouth}
-    {shades && <g fill={INK}><path d={`M${L - 11} ${y - 7}h${2 * g + 22}l-2 9q-2 7-9 7t-9-7l-1-3h-${Math.max(2, 2 * g - 20)}l-1 3q-2 7-9 7t-9-7z`} /><path d={`M${L - 5} ${y - 4}l5 0-5 7zM${R - 5} ${y - 4}l5 0-5 7z`} fill="#fff" opacity=".5" /></g>}</g>;
+// Immagini: decodificate una volta sola; i fogli non più in uso si liberano oltre un certo peso (figure ferme e accessori restano)
+const imgs = new Map(), MAX = 30e6; let held = 0;
+function get(name) {
+  let e = imgs.get(name); if (e) { imgs.delete(name); imgs.set(name, e); return e; }
+  e = { im: null, n: 0, px: 0, bad: 0 }; imgs.set(name, e);
+  const load = async k => {
+    const i = new Image(); i.decoding = 'async'; i.src = DIR + name + '.webp?v=' + F.v + (k ? '&r=' + k : '');
+    try { await i.decode(); } catch (x) { if (k < 2) { await new Promise(r => setTimeout(r, 900 * (k + 1))); return load(k + 1); } throw x; }
+    try { e.im = await createImageBitmap(i); } catch { e.im = i; }
+    e.px = i.naturalWidth * i.naturalHeight; held += e.px;
+    if (held > MAX) for (const [k2, o] of imgs) { if (held <= MAX) break; if (o.n || !o.im || o === e || k2 === 'ferme' || k2.startsWith('x-')) continue; imgs.delete(k2); held -= o.px; o.im.close?.(); }
+  };
+  e.p = load(0).catch(() => { e.bad = 1; imgs.delete(name); }); return e;
 }
-export function Masc({ id = 'cultura', mood = 'idle', hat = 'none', dance = '', size, cls = '', label }) {
-  const k = B[id] || B.cultura, a = arm[mood];
-  return <svg class={`masc ${mood} ${dance ? 'd-' + dance : ''} ${cls}`} viewBox="0 -8 120 138" style={size ? { width: size + 'px' } : null} role={label ? 'img' : null} aria-label={label ? CATS[id].m : null} aria-hidden={label ? null : 'true'}>
-    <ellipse class="sh" cx="60" cy="124" rx="28" ry="4" fill={INK} opacity=".18" />
-    <g class="body">
-      <path d="M48 94v22M72 94v22" stroke={INK} stroke-width="4.500" stroke-linecap="round" />
-      <path d="M50 122H37q0-8 9-8 4 0 4 4zM70 122h13q0-8-9-8-4 0-4 4z" fill={INK} />
-      <g class="arms"><path d={a[0]} fill="none" stroke={INK} stroke-width="4.500" stroke-linecap="round" /><path d={a[1]} fill="none" stroke={INK} stroke-width="4.500" stroke-linecap="round" /><circle cx={a[2]} cy={a[3]} r="5.500" fill="#fff" stroke={INK} stroke-width="2" /><circle cx={a[4]} cy={a[5]} r="5.500" fill="#fff" stroke={INK} stroke-width="2" /></g>
-      {k.b}
-      <Face x={k.e[0]} y={k.e[1]} g={k.e[2]} my={k.m} mood={mood} shades={hat === 'occhiali'} />
-      {k.over}
-      {HAT[hat] && <g transform={`translate(${k.h[0]} ${k.h[1]})`}>{HAT[hat]}</g>}
-      {hat === 'cuffie' && <g><path d={`M27 ${k.e[1]}Q27 ${k.h[1] - 12} 60 ${k.h[1] - 12}T93 ${k.e[1]}`} fill="none" stroke={INK} stroke-width="5" /><rect x="20" y={k.e[1] - 9} width="12" height="20" rx="6" fill="#E3263A" /><rect x="88" y={k.e[1] - 9} width="12" height="20" rx="6" fill="#E3263A" /></g>}
-      {hat === 'papillon' && <g transform={`translate(60 ${Math.min(94, k.m + 17)})`}><path d="M0 0l-14-8v16zM0 0l14-8v16z" fill="#E3263A" /><circle r="4" fill="#A8142A" /></g>}
-    </g>
-  </svg>;
+const slow = () => { const c = navigator.connection; return !!c && (c.saveData || /2g|3g/.test(c.effectiveType || '')); }; // rete lenta o risparmio dati: solo fogli piccoli
+const sheet = (id, clip, small) => get(`${id}-${clip}${small ? '-s' : ''}`);
+/** Scarica in anticipo le reazioni che stanno per servire. */
+export const warm = (id, clips, small = false) => { if (F.c[id]) clips.forEach(c => sheet(id, c, small || slow())); };
+const calmNow = () => document.documentElement.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+const all = new Set(); let raf = 0, calm = false, calmAt = 0;
+const wake = () => { if (!raf) raf = requestAnimationFrame(loop); };
+function loop(now) {
+  raf = 0; if (now - calmAt > 400) { calmAt = now; calm = calmNow(); }
+  let live = false; for (const a of all) if (a.seen) try { if (a.tick(now)) live = true; } catch { a.use(null); a.last = ''; if (!a.failed && a.o) { a.failed = 1; a.go(a.o.clip); } } // una mascotte in difficoltà non ferma le altre
+  if (live) wake();
+}
+const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { for (const e of es) { const a = e.target.actor; if (a) a.seen = e.isIntersecting; } wake(); }, { rootMargin: '60px' }) : null;
+const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(es => { for (const e of es) e.target.actor?.fit(); wake(); }) : null;
+
+class Actor {
+  constructor(cv) { this.cv = cv; this.g = cv.getContext('2d'); this.seen = !io; this.small = true; this.last = ''; cv.actor = this; all.add(this); this.fit(); io?.observe(cv); ro?.observe(cv); }
+  end() { all.delete(this); io?.unobserve(this.cv); ro?.unobserve(this.cv); this.use(null); this.over = 1; }
+  fit() {
+    const h = this.cv.offsetHeight; if (!h) return; const px = Math.round(Math.min(600, h * Math.min(devicePixelRatio || 1, 2.5)) / 5) * 5, small = px <= 235 || slow();
+    if (this.cv.height !== px) { this.cv.height = px; this.cv.width = px * .8; this.last = ''; }
+    if (small !== this.small) { this.small = small; if (this.o) this.go(this.o.enter && this.cur?.clip === 'enter' ? 'enter' : this.o.clip, 1); }
+  }
+  set(o) {
+    const p = this.o; this.o = o; this.last = '';
+    if (o.hat !== 'none' && HAT[o.hat]) { this.hat = get('x-' + o.hat); this.tr = trackOf(o.id); this.hat.p.then(() => this.dirty()); this.tr.p.then(() => this.dirty()); } else this.hat = this.tr = null;
+    if (!this.st) { this.st = get('ferme'); this.st.p.then(() => { this.dirty(); if (this.st.bad && !this.over && this.o.still) this.go(this.o.clip); }); }
+    if (p && p.id === o.id && p.clip === o.clip && p.still === o.still) { wake(); return; }
+    if (p && p.id !== o.id) this.use(null);
+    this.go(!p && o.enter && !calmNow() ? 'enter' : o.clip); if (!this.cur && this.want?.clip !== 'enter' && this.st.im && this.cv.height) this.freeze(); wake();
+  }
+  dirty() { this.last = ''; wake(); }
+  /** Passa a un'animazione appena il suo foglio è pronto; fino ad allora continua quella di prima. */
+  go(clip, keep) {
+    const { id, still } = this.o; this.want = null; if (still && !this.st?.bad) { this.use(null); return; }
+    const w = { id, clip, e: sheet(id, clip, this.small) }; this.want = w; w.e.n++;
+    const on = () => { if (this.over || this.want !== w) { w.e.n--; return; } this.want = null; if (w.e.bad) { w.e.n--; if (clip !== this.o.clip) this.go(this.o.clip); return; } const t = keep && this.cur ? this.cur.t : performance.now() - (clip === 'idle' ? Math.random() * 3000 : 0); this.use(w); w.t = t; this.last = ''; wake(); };
+    w.e.im ? on() : w.e.p.then(on);
+  }
+  use(w) { if (this.cur) this.cur.e.n--; this.cur = w; }
+  tick(now) {
+    const { id, hat, extra, speed = 1 } = this.o || {}, c = this.cur; if (!id || !this.cv.height) return false;
+    if (!c) { if (this.st?.im && !(this.want?.clip === 'enter' && now - (this.t0 ??= now) < 1500)) this.freeze(); return !!this.want; }
+    const s = F.c[c.id][c.clip], rate = (RATE[c.clip] || 16) * speed, n = Math.max(0, Math.floor((now - c.t) / 1000 * rate)); let f = n % s[0];
+    if (calm || this.o.still) { f = c.clip === 'enter' ? s[0] - 1 : F.key[MOODS.indexOf(c.clip)] ?? 0; }
+    else if (ONCE[c.clip] || c.extra) { if (n >= s[0]) { f = s[0] - 1; if (!this.want && c.clip !== this.o.clip) this.go(this.o.clip); else if (c.clip === this.o.clip && c.clip === 'point' && !this.want) this.go('happy'); } }
+    else if (extra && c.clip === 'idle' && !this.want && n >= s[0] * 2.4) { this.xi = ((this.xi ?? Math.floor(Math.random() * extra.length)) + 1) % extra.length; this.go(extra[this.xi]); if (this.want) this.want.extra = 1; else if (this.cur) this.cur.extra = 1; }
+    const key = c.clip + f; if (key !== this.last) { this.last = key; this.draw(c.e.im, c.id, c.clip, f, s, this.small ? 3 : 1, hat); }
+    return !calm && !this.o.still;
+  }
+  freeze() { const clip = MOODS.includes(this.o.clip) ? this.o.clip : STILL[this.o.clip], m = MOODS.indexOf(clip); if (this.last === 'f' + m) return; this.last = 'f' + m; this.draw(this.st.im, this.o.id, clip, F.key[m], [1, 1, 0, 0, W, H], 2.4, this.o.hat, m * 160, CAT_IDS.indexOf(this.o.id) * 200); }
+  draw(im, id, clip, f, [, cols, x, y, w, h], z, hat, sx = f % cols * w / z, sy = Math.floor(f / cols) * h / z) {
+    const g = this.g, k = this.cv.width / W; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.cv.width, this.cv.height); g.imageSmoothingQuality = 'high';
+    if (this.o.shadow) { g.fillStyle = INK; g.globalAlpha = .17; g.beginPath(); g.ellipse(W / 2 * k, 463 * k, 74 * k, 11 * k, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+    g.drawImage(im, sx, sy, w / z, h / z, x * k, y * k, w * k, h * k);
+    if (clip === 'enter') { const G = g.createLinearGradient(0, 0, 0, 130 * k); G.addColorStop(0, '#000'); G.addColorStop(1, '#0000'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = G; g.fillRect(0, 0, this.cv.width, 130 * k); g.globalCompositeOperation = 'source-over'; }
+    const T = this.hat?.im && this.tr?.d?.[clip]; if (!T) return;
+    const [slot, round] = HAT[hat]; let [a, b, c, d, e, i] = T.slice((f * 5 + slot) * 6, (f * 5 + slot) * 6 + 6); if ((slot === 1 || slot === 3) && a <= 0) return;
+    if (round) { a = d; b = -c; } else if (slot === 2) { const m = .5 * Math.hypot(c, d) / (Math.hypot(a, b) || 1); if (m > 1) { a *= m; b *= m; } } const q = k / HU; g.setTransform(a * q, b * q, c * q, d * q, e * k - (HX * a + HY * c) * q, i * k - (HX * b + HY * d) * q); g.drawImage(this.hat.im, 0, 0);
+  }
+}
+/** mood: umore o animazione (idle, happy, laugh, sad, angry, shock, talk, point, giro). dance: balletto del Camerino.
+    enter: arriva dall'alto. extra: ogni tanto fa anche queste. still: figura ferma.
+    L'elemento ha un nome suo perché gli stili delle schermate parlano di span e i. */
+export function Masc({ id = 'cultura', mood = 'idle', hat = 'none', dance = '', size, cls = '', label, enter, extra, still, shadow = true }) {
+  const ref = useRef(), who = CATS[id] ? id : 'cultura', clip = DANCE[dance] || mood;
+  useLayoutEffect(() => { const a = new Actor(ref.current); return () => a.end(); }, []);
+  useLayoutEffect(() => { ref.current.actor.set({ id: who, clip, hat, enter, extra, still, shadow, speed: dance === 'disco' ? 1.5 : 1 }); }, [who, clip, hat, dance, still, shadow, !!extra]);
+  return <m-asc class={`masc ${mood} ${dance ? 'd-' + dance : ''} ${cls}`} style={size ? { width: size + 'px' } : null} role={label ? 'img' : null} aria-label={label ? CATS[who].m : null} aria-hidden={label ? null : 'true'}><canvas class="body" ref={ref} width="0" height="0" /></m-asc>;
 }
 const P = {
   play: 'M7 4.500v15l12.500-7.500z', check: 'M4.500 12.500l5 5 10-11', x: 'M6 6l12 12M18 6L6 18', back: 'M14.500 5l-7 7 7 7', trophy: 'M7 4h10v6a5 5 0 0 1-10 0zM7 6H4c0 4 1 5 3.500 5.500M17 6h3c0 4-1 5-3.500 5.500M12 15v4M8 20h8', hanger: 'M12 9V7.500a2.200 2.200 0 1 1 2.200-2.200M12 9l9 7.500c1 1 .500 2.500-1 2.500H4c-1.500 0-2-1.500-1-2.500z', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20.500c1-5 4-6.500 8-6.500s7 1.500 8 6.500', gear: 'M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100', book: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v13', pause: 'M8 5v14M16 5v14', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', share: 'M12 15V4M8 7.500L12 3.500l4 4M5 12v8h14v-8', flip: 'M7 4v14M3.500 14.500L7 18l3.500-3.500M17 20V6M13.500 9.500L17 6l3.500 3.500', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', wifi: 'M3 9c5-5 13-5 18 0M6 12.500c3.500-3.500 8.500-3.500 12 0M9 16c2-2 4-2 6 0M12 19.500v.01', phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', tv: 'M3 5h18v12H3zM8 21h8', users: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c.500-4.500 3-6 6.500-6s6 1.500 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2 .800 3 2.500 3.500 5.500',

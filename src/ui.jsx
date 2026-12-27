@@ -5,7 +5,7 @@ import { FONDI } from './meta.js';
 export const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 export const Btn = ({ k = '', icon, children, onClick, snd = 'tap', ...r }) => <button type="button" class={'btn ' + k} onClick={e => { play(snd); onClick?.(e); }} {...r}>{icon && <Icon n={icon} />}{children && <span>{children}</span>}</button>;
 export const Logo = ({ size }) => <div class="logo" style={size ? { fontSize: size } : null} role="img" aria-label="Ribalta">{'RIBALT'.split('').map((c, i) => <span key={i} aria-hidden="true">{c}</span>)}<span class="turn" aria-hidden="true">A</span></div>;
-export const Ava = ({ av, s = 44, mood = 'idle', off, live }) => <span class={'ava' + (off ? ' off' : '') + (live ? ' live' : '')} style={{ width: s + 'px', height: s + 'px', background: FONDI[av?.bg]?.c || '#FFCB1F' }}><Masc id={av?.m} hat={av?.hat} mood={mood} /></span>;
+export const Ava = ({ av, s = 44, mood = 'idle', off, live }) => <span class={'ava' + (off ? ' off' : '') + (live ? ' live' : '')} style={{ width: s + 'px', height: s + 'px', backgroundColor: FONDI[av?.bg]?.c || '#FFCB1F' }}><Masc id={av?.m} hat={av?.hat} mood={mood} still={!live} shadow={false} /></span>;
 /** Numero che scorre fino al nuovo valore. `k` ricorda l'ultimo valore visto anche tra una schermata e l'altra. */
 const last = new Map(); export const lastSeen = (k, v) => last.has(k) ? last.get(k) : v; export const forget = () => last.clear(), remember = (k, v) => last.set(k, v);
 export function Count({ k, v }) {

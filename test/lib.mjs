@@ -1,0 +1,4 @@
+import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const req = createRequire('/opt/node22/lib/node_modules/'); export const { chromium, webkit, devices } = req('playwright');
+export function serve(dir, port = 0) { return new Promise(r => { const s = http.createServer((q, a) => { let f = path.join(dir, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, b) => { a.writeHead(e ? 404 : 200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] || 'application/octet-stream' }); a.end(b); }); }).listen(port, () => r({ url: `http://localhost:${s.address().port}/`, close: () => s.close() })); }); }
+export const errors = page => { const e = []; page.on('pageerror', x => e.push('pageerror ' + x.message)); page.on('console', m => m.type() === 'error' && e.push('console ' + m.text())); return e; };

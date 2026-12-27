@@ -1,0 +1,27 @@
+{
+  "name": "ribalta",
+  "version": "1.0.0",
+  "description": "Ribalta, il quiz che ribalta la classifica",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/engine.test.mjs test/server.test.mjs",
+    "dev": "node server/dev.mjs",
+    "build": "vite build",
+    "artifact": "vite build --mode artifact"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource/bowlby-one": "^6.0.0",
+    "@supabase/realtime-js": "^2.121.0",
+    "postgres": "^4.4.0",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "deno": "^2.9.10",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "type": "module"
+}

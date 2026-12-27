@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-artifact
+# Le domande con le soluzioni stanno solo nel database: qui chiunque potrebbe leggerle
+src/questions.json
+questions
+.env*

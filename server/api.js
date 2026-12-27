@@ -9,8 +9,10 @@ const day = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rom
 // Filtro dei nomi: radici vietate ovunque, parole vietate solo da sole (Cazzola, Negri, Ignazio e Montenegro passano)
 const BAD_IN = /cazzo(?!la)|cazzi(?!n|er)|cazzon|cogli?on|stronz|vaffan|puttan|merd[ae]|troion|porcodi|porcam|diocan|dioporc|diocaro|minchi[ao]|bastard[aoi]|pompin|fuck|nigg(a|er)|hitler/i, BAD_WORD = /^(troi[ae]|negr[oae]|froci[oa]?|frocetto|ricchion[ei]|nazi|cunt|shit|bitch|culo|zoccol[ae]|cazz|figa|fica|pene|porno|rape)$/i;
 const bad = n => { const x = n.normalize('NFD').replace(/\p{M}/gu, '').replace(/[012345$@7]/g, c => ({ 2: 'z', 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', $: 's', '@': 'a', 7: 't' })[c]); return BAD_IN.test(x.replace(/[ _.'-]/g, '').replace(/(.)\1{2,}/g, '$1$1')) || x.split(/[ _.'-]+/).some(w => BAD_WORD.test(w)); };
+// Nomi che ne imitano un altro: lettere latine mescolate ad altri alfabeti, o solo lettere cirilliche e greche identiche alle nostre
+const mimic = x => { const l = x.replace(/[^\p{L}]/gu, ''); return (/\p{Script=Latin}/u.test(l) && /[^\p{Script=Latin}\p{Script=Common}]/u.test(l)) || /^[асеорхуіјѕԁһӏԛԝвкмнтгпαοντρυικχεβημζ]+$/iu.test(l); };
 const str = (x, n = 100) => typeof x === 'string' ? x.replace(/\0/g, '').slice(0, n) : '';
-export const cleanName = n => { const x = Array.from(str(n).normalize('NFKC').replace(/[\u115F\u1160\u3164\uFFA0]/g, '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 14).join('').trim(); return bad(x) || (/\p{Script=Latin}/u.test(x) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(x)) ? '' : x; }; // alfabeti mescolati: servono solo a imitare i nomi altrui
+export const cleanName = n => { const x = Array.from(str(n).normalize('NFKC').replace(/[\u115F\u1160\u3164\uFFA0]/g, '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 14).join('').trim(); return bad(x) || mimic(x) ? '' : x; };
 const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
 class Fail extends Error { constructor(m, x) { super(m); this.x = x; } }
@@ -114,8 +116,8 @@ export function makeApi(sql) {
     // Il nome d'arte è anche il nome per accedere: unico, senza badare a maiuscole, spazi e punteggiatura
     async signup(b, _, ip) {
       await limit('r' + ip, 60, 3600); const name = cleanName(b.name), u = key(name), w = pass(b.pw); if (!u) throw new Fail('Scegli un altro nome');
-      const pr = newProfile(name); setAvatar(pr, b.av || {});
-      const [old] = await sql`select id, created > now() - interval '2 minutes' and pw = extensions.crypt(${w}, pw) as same from app.players where username = ${u}`;
+      const pr = newProfile(name); setAvatar(pr, b.av || {}); const once = str(b.once, 40); if (once.length > 15) pr.once = once;
+      const [old] = await sql`select id, created > now() - interval '2 minutes' and profile->>'once' = ${once} and pw = extensions.crypt(${w}, pw) as same from app.players where username = ${u}`;
       if (old) { await limit('l' + ip + u, 10, 600); await limit('u' + u, 40, 600); }
       if (old?.same) return { tok: await session(old.id), ...await edit(old.id, () => {}) }; // conferma persa in rete: è già registrato
       if (!old) for (let k = 0; k < 5; k++) {
@@ -127,7 +129,7 @@ export function makeApi(sql) {
     },
     async login(b, _, ip) {
       const u = key(cleanName(b.name)) || '-'; await limit('l' + ip + u, 10, 600); await limit('l' + ip, 60, 600); await limit('u' + u, 40, 600);
-      const [p] = await sql`select id from app.players where username = ${u} and pw = extensions.crypt(${str(b.pw)}, pw)`; if (!p) throw new Fail('Nome o password sbagliati');
+      const w = str(b.pw), [p] = new TextEncoder().encode(w).length > 72 ? [] : await sql`select id from app.players where username = ${u} and pw = extensions.crypt(${w}, pw)`; if (!p) throw new Fail('Nome o password sbagliati');
       return { tok: await session(p.id), ...await edit(p.id, () => {}) };
     },
     async logout(b) { await sql`delete from app.sessions where hash = ${await sha(String(b.tok))}`; return {}; },

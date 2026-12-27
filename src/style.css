@@ -129,7 +129,7 @@ details{background:#ffffff80;border-radius:18px;padding:4px 16px}details[open]{p
 .game.paused>section{visibility:hidden}.wheel{overflow-x:hidden}
 .ans small{display:block;font-weight:600}.locked .ans{opacity:.55}
 .ph-attack .fx{justify-content:flex-start;padding-right:104px;flex-wrap:wrap}.ph-attack .peek{width:88px}
-.pod>.row.last{position:sticky;bottom:-14px;margin-top:auto;padding:12px 0 14px;background:linear-gradient(#E3263A00,var(--red) 22%);z-index:3}
+.pod>.row.last{position:sticky;bottom:-14px;margin-top:auto;padding:12px 0 14px;background:linear-gradient(#E3263A00,var(--red) 12px);z-index:3}
 @media(max-height:760px){.card.q:not(.sm){margin-top:clamp(40px,9.5vh,72px);min-height:100px;padding:14px 16px 16px}.ques{gap:8px}.ans{gap:7px}.ans button{min-height:52px}.peek{width:clamp(54px,11vh,84px)}.react .masc{width:clamp(76px,13vh,100px)}.rev{gap:8px}.rev .ans button{min-height:42px}.steps .s1 span{height:84px}.steps .s2 span{height:66px}.steps .s3 span{height:52px}.pod{gap:9px}}
 @media(max-height:700px){.ques .who{display:none}}
 @media(max-height:500px) and (orientation:landscape){.game .gtop{padding-block:4px}.ques:not(:has(.remote)){display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr auto auto;column-gap:14px}.ques>.card.q{grid-row:2/4;margin-top:34px!important;min-height:0}.ques .fx{grid-column:1/-1;grid-row:1}.ques .ans:not(.remote){grid-template-columns:1fr;grid-column:2;grid-row:2;align-content:center}.ques>:not(.card):has(>.ans){grid-column:2;grid-row:2}.ques .ans button{min-height:44px;font-size:16px;padding-block:4px}.ques .ans i{width:32px;height:32px}.ques>.wait{grid-column:2;grid-row:3}.ques>.lights{grid-column:1/-1;grid-row:4;padding:5px 12px}.ques>h1,.ques>.board{grid-column:1/-1}.peek{width:56px}.spot{height:110px}.stage{height:110px}.disc{width:min(40vw,56vh)}.app{flex-direction:column}nav button{min-height:44px;grid-auto-flow:column;align-items:center;justify-content:center;gap:7px;padding:3px}}
@@ -187,3 +187,9 @@ details{background:#ffffff80;border-radius:18px;padding:4px 16px}details[open]{p
 .tv .race li{padding:4px 14px 6px}.tv .race p{height:26px;margin-top:6px}
 @media(max-height:600px){.cta{position:static;background:none;padding-top:4px}.peek{width:clamp(44px,9.500vh,60px)}}
 @media(max-width:360px){.nm{font-size:14px;letter-spacing:-.01em}.board li{gap:6px;padding-inline:7px 9px}.board .ava{width:30px!important;height:30px!important}.arena b,.n4 .thead b{font-size:10.5px}}
+/* la mascotte sta nel suo occhio di bue: ha lo stesso colore dello sfondo della sua categoria */
+.peek::before{content:"";position:absolute;inset:-6% -10% auto;aspect-ratio:1;border-radius:50%;background:#FFF7E3c9;z-index:-1}.peek{isolation:isolate}
+.tcols{padding-inline:3px}.tcols.n3 li b,.tcols.n4 li b{white-space:normal;overflow-wrap:anywhere;line-height:1.1}
+@media(max-height:700px) and (orientation:portrait){.pod>.row.last{position:static}.pod>.row.last:has(.lime){order:1;margin-top:0}.pod:has(.row .lime)>.res{order:2;flex:none}.intro:has(.tgts) .spot{display:none}.intro:has(.tgts){gap:7px}.intro:has(.tgts) .lead{font-size:15px}.tgts{gap:6px}.tgts button{min-width:72px;padding:6px}.tgts b{max-width:76px;font-size:14px}.tgts .ava{width:36px!important;height:36px!important}}
+@media(max-height:500px) and (orientation:landscape){.pod>.row.last{position:static}.pod>.row.last:has(.lime){order:1;margin-top:0}.pod:has(.row .lime)>.res{order:2;flex:none}}
+@media(max-height:600px){.pod .steps span{height:52px!important}.pod .steps.ts .s2 span{height:44px!important}}

@@ -47,7 +47,7 @@ export function Game({ room, exit, share }) {
     {!room.local && <Flying v={v} />}
     {ask && <Modal title={room.local ? 'In pausa' : 'Lasci il palco?'} onClose={() => { setAsk(false); room.pause?.(false); }}>
       <p>{room.local ? 'La partita ti aspetta. Se esci adesso la perdi.' : `${alone ? 'La partita finisce qui.' : `Gli altri continueranno senza di te. Puoi rientrare con il codice ${v.code}.`}`}</p>
-      <div class="row"><Btn k="pri" icon="play" onClick={() => { setAsk(false); room.pause?.(false); }}>Continua</Btn>{!room.local && v.host === room.id && !v.pub && !alone && <Btn k="ink" onClick={async () => { const r = await room.act({ t: 'end' }); if (r.err) return toast(r.err); setAsk(false); }}>Termina la partita per tutti</Btn>}<Btn onClick={exit}>{!room.local && !alone ? 'Esci solo tu' : 'Esci'}</Btn></div></Modal>}
+      <div class="row"><Btn k="pri" icon="play" onClick={() => { setAsk(false); room.pause?.(false); }}>Continua</Btn>{!room.local && v.host === room.id && !v.pub && <Btn k="ink" onClick={async () => { const r = await room.act({ t: 'end' }); if (r.err) return toast(r.err); setAsk(false); }}>{alone ? 'Termina la partita' : 'Termina la partita per tutti'}</Btn>}<Btn onClick={exit}>{!room.local && !alone ? 'Esci solo tu' : 'Esci'}</Btn></div></Modal>}
     {room.paused && !ask ? <Modal title="In pausa" onClose={() => room.pause(false)}><p>Hai cambiato schermata: ho fermato il tempo.</p><div class="row"><Btn k="pri" icon="play" onClick={() => room.pause(false)}>Riprendi</Btn></div></Modal> : null}
   </main>;
 }
@@ -160,13 +160,14 @@ function Podium({ room, me, tv, exit, share }) {
   const tt = T0 && v.teams[1]?.score === T0.score, title = v.teams ? tt ? 'Parità tra squadre!' : !v.hold && myR && T0.t === me?.team ? `Avete vinto! ${TEAMS[T0.t].n}` : `Vince: ${TEAMS[T0.t].n}` : solo ? `${fmt(me.score)} punti` : tied ? 'Parità in vetta!' : v.hold || tv ? `Vince ${w.name}!` : !myR ? `Ha vinto ${w.name}!` : myR === 1 ? 'Hai vinto!' : `Sei ${myR}° su ${rk.length}`;
   const txt = `Ribalta, ${MODES[v.mode].n}: ` + (solo ? `${fmt(me.score)} punti, ${me.ok} giuste su ${me.tot}.` : rk.slice(0, 5).map(x => `${x.r}° ${by[x.id].name} ${fmt(by[x.id].score)}`).join(', ') + '.') + ' Riesci a ribaltarmi?';
   const three = [rk[1], rk[0], rk[2]].filter(Boolean);
-  const party = !room.local && !tv && !myR ? false : solo ? me.ok * 2 >= me.tot && me.ok > 0 : tv || v.hold || (v.teams ? !tt && T0.t === me?.team : myR === 1);
+  const party = v.short ? false : !room.local && !tv && !myR ? false : solo ? me.ok * 2 >= me.tot && me.ok > 0 : tv || v.hold || (v.teams ? !tt && T0.t === me?.team : myR === 1);
   return <section class="pod">{party && <Confetti />}<h1>{title}</h1>
     {v.teams ? <div class="steps ts">{[v.teams[1], v.teams[0], v.teams[2]].filter(Boolean).map(t => { const r = v.teams.filter(x => x.score > t.score).length + 1, ps = v.players.filter(p => p.team === t.t && !p.left).sort((a, b) => b.score - a.score); return <div key={t.t} class={'s' + r} style={{ '--k': TEAMS[t.t].c }}><div class="crew">{ps.slice(0, 3).map(p => <Masc key={p.id} id={p.av.m} hat={p.av.hat} mood={r === 1 ? 'laugh' : r === 2 ? 'happy' : 'idle'} dance={r === 1 ? p.av.dance : ''} />)}</div><b>{TEAMS[t.t].n}</b><span><i>{r}</i>{fmt(t.score)}</span></div>; })}</div> : solo ? <div class="spot"><Masc id={me.av.m} hat={me.av.hat} mood={me.ok * 2 >= me.tot ? 'happy' : 'sad'} dance={me.ok * 2 >= me.tot ? me.av.dance : ''} /></div> :
       <div class="steps">{three.map(x => { const p = by[x.id]; return <div key={p.id} class={'s' + x.r}><Masc id={p.av.m} hat={p.av.hat} mood={x.r === 1 ? 'laugh' : x.r === 2 ? 'happy' : 'idle'} dance={x.r === 1 ? p.av.dance : ''} /><b>{p.name}</b><span><i>{x.r}</i>{fmt(p.score)}</span></div>; })}</div>}
     <div class="card res">
       {v.teams?.length > 3 && <Race v={v} />}
       {me && !v.hold && myR && <p class="stat"><span><b>{me.ok}/{me.tot}</b>giuste</span><span><b>{me.best}</b>serie migliore</span>{room.rec ? <span><b>Record!</b>personale</span> : <span><b>{fmt(me.score)}</b>punti</span>}</p>}
+      {v.short && <p>Partita chiusa prima di metà: niente premi né punti in classifica.</p>}
       {aw && !aw.none && <div class="aw"><span class="chip ink">+{aw.xp} esperienza</span><span class="chip"><Coin s={18} />+{aw.coins}</span>{aw.up > 0 && <span class="chip red">Livello {aw.up}!</span>}{aw.badges.map(b => <span key={b} class="chip"><Icon n="trophy" s={16} />{BADGES[b].n}</span>)}{aw.missions.map(x => <span key={x} class="chip"><Icon n="check" s={16} />{MISSIONS[x].n}</span>)}</div>}
       {rk.length > 3 && <Board v={v} meId={room.me} max={12} />}
       {v.hold && rk.length <= 3 && <Board v={v} max={6} />}

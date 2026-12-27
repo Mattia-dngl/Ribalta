@@ -133,3 +133,9 @@ test('uscire e rientrare tutti non gonfia i punti di squadra; mascotte finite: r
   for (let k = 0; k < 4; k++) { E.leave(s, 'p0', 1100); E.leave(s, 'p1', 1100); assert.equal(v(0), undefined); for (const p of ['p0', 'p1']) E.join(s, { id: p, name: p, av: {} }, 1100); assert.equal(v(0), 300); }
   s = room('teams', 1, 0, { nteams: 2, tsize: 8 }); assert.ok(E.act(s, 'p0', { t: 'fill' }, 0).ok); assert.equal(E.list(s).length, 11); assert.ok(E.act(s, 'p0', { t: 'fill' }, 0).err); assert.equal(E.list(s).length, 11);
 });
+test('Contro il tempo chiusa subito: niente premi; oltre metà sì', () => {
+  for (const [k, no] of [[.1, true], [.7, false]]) { const s = room('attack', 2); go(s); for (let i = 0; i < 9 && s.phase !== 'attack'; i++) E.tick(s, s.end + 500); assert.equal(s.phase, 'attack'); const now = s.at + (s.end - s.at) * k; s.players.p0.tot = s.players.p0.ok = 1; s.players.p0.score = 200; assert.ok(E.act(s, 'p0', { t: 'end' }, now).ok); assert.equal(E.summary(s, 'p0') === null, no); assert.equal(!!E.view(s, 'p0', now).short, no); }
+});
+test('il più veloce esce: il primo tra chi resta prende i punti', () => {
+  const s = room('fastest', 3); go(s); for (let i = 0; i < 9 && s.phase !== 'question'; i++) E.tick(s, s.end + 500); s.type = 'fastest'; let t = s.at; for (const p of ['p2', 'p0', 'p1']) E.act(s, p, { t: 'answer', i: s.i, c: s.q.a }, t += 700); if (s.phase === 'question') { E.leave(s, 'p2', t); E.tick(s, s.end + 500); assert.ok(s.players.p0.score >= 1000); assert.equal(s.players.p1.score, 0); }
+});

@@ -203,8 +203,8 @@ const chance = (p, q) => Math.max(.15, Math.min(.95, (p.skill ?? .6) + (p.av?.m 
 function close(s, now) {
   for (const id in s.botp) if (!s.ans[id] && s.players[id] && !s.players[id].left) s.ans[id] = s.botp[id];
   const res = {}, q = s.q, D = qTime(s), type = s.type, P = inPlay(s);
-  const order = Object.entries(s.ans).filter(([id, a]) => a.c === q.a && s.players[id]?.alive).sort((a, b) => a[1].t - b[1].t).map(x => x[0]);
-  const wrongN = {}; for (const id in s.ans) { const c = s.ans[id].c; if (c !== null) wrongN[c] = (wrongN[c] || 0) + 1; }
+  const order = Object.entries(s.ans).filter(([id, a]) => a.c === q.a && s.players[id]?.alive && !s.players[id].left).sort((a, b) => a[1].t - b[1].t).map(x => x[0]);
+  const wrongN = {}; for (const id in s.ans) if (s.players[id] && !s.players[id].left) { const c = s.ans[id].c; if (c !== null) wrongN[c] = (wrongN[c] || 0) + 1; }
   const start0 = Object.fromEntries(live(s).map(p => [p.id, p.score]));
   const robbed = {}, gain = {}; const plus = (id, n) => gain[id] = (gain[id] || 0) + n;
   const lose = (id, n) => { if (!s.mods.shield) plus(id, -n); };
@@ -363,6 +363,7 @@ export function act(s, id, a, now, R = Math.random) {
     case 'end': // partita finita prima del tempo: si va al podio con i punti di adesso
       if (s.phase === 'podium') return ok; // conferma persa
       if (s.phase === 'lobby') return { err: 'Non ora' };
+      s.short = s.mode === 'attack' ? s.phase !== 'attack' || now - s.at < (s.end - s.at) / 2 : s.i * 2 < s.plan.length; // chiusa prima di metà: niente premi
       s.cut = true; finish(s, now); return ok;
     case 'bot': {
       if (s.phase !== 'lobby') return { err: 'Partita in corso' };
@@ -393,6 +394,7 @@ export function view(s, now) {
   const v = { code: s.code, v: s.v, no: s.no, now, phase: s.phase, at: s.at, end: s.end, host: s.host, mode: s.mode, rounds: s.plan ? s.plan.length : s.rounds, setR: s.rounds, wheel: s.wheel, cats: s.cats, diff: s.diff, nteams: s.nteams, tsize: s.tsize || 0, max: maxOf(s), screen: s.screen, pub: s.pub, hold: s.hold, i: s.i, type: s.type, mods: s.mods, emo: s.emo };
   v.players = list(s).map(p => ({ id: p.id, name: p.name, av: p.av, bot: p.bot, team: p.team, score: p.score, streak: p.streak, ok: p.ok, tot: p.tot, best: p.best, alive: p.alive, rib: p.rib, left: p.left, away: !p.bot && now - p.seen > T.away }));
   if (s.phase === 'lobby') return v;
+  if (s.done && s.cut && s.short) v.short = true;
   v.rank = ranking(s); if (s.mode === 'teams') v.teams = teamScores(s);
   if (s.phase === 'wheel') v.wh = s.wh;
   if (s.type !== 'attack' && s.q && ['intro', 'question', 'reveal'].includes(s.phase)) {
@@ -417,7 +419,7 @@ export function mine(s, id) {
 }
 /** Riepilogo per assegnare esperienza e premi. */
 export function summary(s, id) {
-  const p = s.players[id]; if (!p || !s.done || (s.cut && (!p.tot || (s.mode !== 'attack' && s.i * 2 < s.plan.length)))) return null; // chiusa prima di metà: niente premi
+  const p = s.players[id]; if (!p || !s.done || (s.cut && (!p.tot || s.short))) return null;
   const rivals = s.n0 > 1, tm = s.mode === 'teams' && teamScores(s), rk = ranking(s), first = tm ? tm.filter(t => t.score === tm[0].score).map(t => t.t) : rk.filter(r => r.r === 1).map(r => r.id);
   const up = first.includes(tm ? p.team : id) && (tm ? tm[0].score : p.score) > 0, full = !p.left && !(s.cut && s.mode === 'attack'), won = full && rivals && up && first.length === 1, draw = full && rivals && up && first.length > 1
   return { mode: s.mode, score: p.score, ok: p.ok, tot: p.tot, best: p.best, quick: p.quick, rib: p.ribWin, won, draw, rivals, wasLast: p.wasLast, cats: p.cats, online: s.h0 > 1 && !s.hold };

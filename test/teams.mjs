@@ -28,4 +28,6 @@ while (Date.now() < end) {
 }
 await Promise.all(all.map(p => p.waitForSelector('.ph-podium', { timeout: 9000 }).catch(() => { bad++; }))); await h.waitForTimeout(1800); await shot(ps[1], 'podio'); if (TV) await shot(h, 'tvpodio');
 must(await ph(h) === 'podium', 'partita finita: ' + await h.textContent('.pod h1').catch(() => '?')); must(q === 6 && !bad, `${q} domande, disallineamenti ${bad}, ritardo massimo tra telefoni ${Math.max(...lag)} ms`);
-const er = all.flatMap(p => p.er); must(!er.length, 'errori nella console: ' + er.slice(0, 3).join(' ; ')); await b.close();
+const er = all.flatMap(p => p.er); must(!er.length, 'errori nella console: ' + er.slice(0, 3).join(' ; ')); // sul sito vero i giocatori di prova si cancellano, per non sporcare le classifiche
+if (remote) for (const p of all) { await p.goto(U).catch(() => {}); await p.click('[aria-label="Impostazioni"]').catch(() => {}); await p.waitForTimeout(500); await p.click('text=Cancella tutto e ricomincia').catch(() => {}); await p.click('text=Sì, cancella').catch(() => {}); await p.waitForSelector('#stage-pw').catch(() => console.log('NO   giocatore di prova non cancellato')); }
+await b.close();

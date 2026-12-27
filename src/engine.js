@@ -17,8 +17,9 @@ export function setOpts(s, o) {
   if (Array.isArray(o.cats)) s.cats = CAT_IDS.filter(c => o.cats.includes(c));
   if (o.diff !== undefined) s.diff = [0, 1, 2, 3].includes(o.diff) ? o.diff : 0;
   if (Number.isFinite(o.nteams)) s.nteams = Math.max(2, Math.min(4, o.nteams | 0));
+  if (Number.isFinite(o.tsize)) s.tsize = o.tsize >= 2 ? Math.min(8, o.tsize | 0) : 0;
   for (const k of ['screen', 'pub', 'hold']) if (o[k] !== undefined) s[k] = !!o[k];
-  s.cats ||= []; s.diff ||= 0; s.nteams ||= 2;
+  s.cats ||= []; s.diff ||= 0; s.nteams ||= 2; s.tsize ||= 0; s.tsize = Math.min(s.tsize, Math.floor(MODES.teams.max / s.nteams));
   return s;
 }
 export const list = s => Object.values(s.players);
@@ -26,14 +27,29 @@ const humans = s => list(s).filter(p => !p.bot && !p.left);
 const live = s => list(s).filter(p => !p.left);
 const inPlay = s => live(s).filter(p => p.alive);
 
+// ---- Squadre: posti, equilibrio, media ----
+const sized = s => s.mode === 'teams' && s.tsize > 0;
+export const maxOf = s => sized(s) ? s.tsize * s.nteams : MODES[s.mode].max;
+const count = s => { const n = Array(s.nteams).fill(0); for (const q of live(s)) if (q.team < s.nteams) n[q.team]++; return n; };
+/** Squadra meno numerosa con un posto libero; a partita iniziata solo tra quelle in gara. */
+function place(s) { const n = count(s), ok = n.map((x, t) => (!sized(s) || x < s.tsize) && (s.phase === 'lobby' || !s.tin || s.tin.includes(t)) ? x : 1e9), m = Math.min(...ok); return m < 1e9 ? ok.indexOf(m) : 0; }
+function balance(s) { for (const q of live(s)) { const n = count(s); if (!(q.team < s.nteams) || (sized(s) && n[q.team] > s.tsize)) { q.team = 99; q.team = place(s); } } }
+export function mixTeams(s, R = Math.random) { live(s).map(q => [R(), q]).sort((x, y) => x[0] - y[0]).forEach(([, q], i) => { q.team = i % s.nteams; }); }
+export const lone = s => s.mode === 'teams' && count(s).filter(Boolean).length < 2;
+const avg = (s, t) => { const m = live(s).filter(p => p.team === t); return m.length ? m.reduce((a, p) => a + p.score, 0) / m.length + (s.adj?.[t] || 0) : null; };
+/** Chi entra o esce a metà partita non deve cambiare il punteggio della squadra: la differenza resta in s.adj. */
+function steady(s, fn) {
+  if (s.mode !== 'teams' || ['lobby', 'podium'].includes(s.phase)) return fn();
+  const a = TEAMS.map((_, t) => avg(s, t)); fn(); s.adj ||= [0, 0, 0, 0]; a.forEach((x, t) => { const y = avg(s, t); if (x !== null && y !== null) s.adj[t] += x - y; });
+}
+
 export function join(s, p, now) {
   const old = s.players[p.id];
-  if (old && !(old.left && live(s).length >= MODES[s.mode].max)) { old.left = false; old.seen = now; Object.assign(old, { name: p.name, av: p.av }); fixHost(s, now); return null; }
-  if (live(s).length >= MODES[s.mode].max) return 'La stanza è piena';
+  if (old && !(old.left && live(s).length >= maxOf(s))) { steady(s, () => { if (old.left && sized(s) && count(s)[old.team] >= s.tsize) old.team = place(s); old.left = false; }); old.seen = now; Object.assign(old, { name: p.name, av: p.av }); fixHost(s, now); return null; }
+  if (live(s).length >= maxOf(s)) return sized(s) ? 'Le squadre sono al completo' : 'La stanza è piena';
   if (old) delete s.players[p.id];
   if (s.phase !== 'lobby' && ['sudden', 'duel', 'attack'].includes(s.mode)) return 'Partita già iniziata: riprova alla prossima';
-  const cnt = Array(s.nteams).fill(0); for (const q of live(s)) if (q.team < s.nteams) cnt[q.team]++;
-  s.players[p.id] = { id: p.id, name: p.name, av: p.av, bot: !!p.bot, skill: p.skill, seen: now, team: cnt.indexOf(Math.min(...cnt)), ...fresh() };
+  const team = place(s); steady(s, () => { s.players[p.id] = { id: p.id, name: p.name, av: p.av, bot: !!p.bot, skill: p.skill, seen: now, team, ...fresh() }; });
   fixHost(s, now);
   return null;
 }
@@ -48,7 +64,7 @@ export function fixHost(s, now) {
 }
 export function leave(s, id, now) {
   const p = s.players[id]; if (!p) return;
-  if (s.phase === 'lobby') delete s.players[id]; else p.left = true;
+  if (s.phase === 'lobby') delete s.players[id]; else steady(s, () => { p.left = true; });
   fixHost(s, now);
 }
 
@@ -92,12 +108,15 @@ export function pickDeck(pool, s, seen = [], R = Math.random) {
 }
 
 export function start(s, deck, now, R = Math.random) {
+  // Chi è sparito dalla sala d'attesa non parte: non deve pesare sulla squadra
+  const gone = live(s).filter(p => !p.bot && now - p.seen > 45000 && p.id !== s.host); for (const p of gone) delete s.players[p.id];
   if (s.mode === 'duel' && live(s).length !== 2) return 'Servono due giocatori';
   if (live(s).length < MODES[s.mode].min) return 'Servono almeno ' + MODES[s.mode].min + ' giocatori';
   if (s.mode === 'teams' && new Set(live(s).map(p => p.team)).size < 2) return 'Servono almeno due squadre con giocatori';
+  if (sized(s)) { const n = maxOf(s) - live(s).length; if (n > 0) return gone.length ? 'Qualcuno è assente: toglilo dalla stanza o aspettalo' : n === 1 ? 'Manca ancora un giocatore' : `Mancano ancora ${n} giocatori`; if (count(s).some(x => x !== s.tsize)) return 'Le squadre non sono pari'; }
   if (!deck.length) return 'Nessuna domanda disponibile';
   for (const id in s.players) if (s.players[id].left) delete s.players[id]; else Object.assign(s.players[id], fresh());
-  Object.assign(s, { no: s.no + 1, deck, plan: playlist(s, R).slice(0, deck.length), i: -1, mods: {}, n0: live(s).length, h0: humans(s).length, last: null, wh: null, done: false, half: null, spun: [] });
+  Object.assign(s, { no: s.no + 1, deck, plan: playlist(s, R).slice(0, deck.length), i: -1, mods: {}, n0: live(s).length, h0: humans(s).length, last: null, wh: null, done: false, half: null, spun: [], fin: null, cut: false, adj: [0, 0, 0, 0], tin: s.mode === 'teams' ? [...new Set(live(s).map(p => p.team))] : null });
   if (s.mode === 'risk') for (const p of live(s)) p.score = 1000;
   if (s.mode === 'attack') {
     s.phase = 'intro'; s.i = 0; s.at = now; s.end = now + T.intro; s.type = 'attack'; s.atk = {};
@@ -108,11 +127,13 @@ export function start(s, deck, now, R = Math.random) {
 }
 
 export function ranking(s) {
+  if (s.phase === 'podium' && s.fin) return s.fin.rank;
   const a = live(s).slice().sort((x, y) => (y.alive - x.alive) || (y.score - x.score) || (y.ok - x.ok));
   let r = 0; return a.map((p, i) => { if (!i || p.score !== a[i - 1].score || p.alive !== a[i - 1].alive) r = i + 1; return { id: p.id, r }; });
 }
 export function teamScores(s) {
-  return TEAMS.slice(0, s.nteams).map((_, t) => { const m = live(s).filter(p => p.team === t); return { t, n: m.length, score: m.length ? r10(m.reduce((a, p) => a + p.score, 0) / m.length) : 0 }; }).filter(t => t.n).sort((a, b) => b.score - a.score);
+  if (s.phase === 'podium' && s.fin) return s.fin.teams;
+  return TEAMS.slice(0, s.nteams).map((_, t) => { const m = live(s).filter(p => p.team === t); return { t, n: m.length, score: m.length ? Math.max(0, r10(avg(s, t))) : 0 }; }).filter(t => t.n).sort((a, b) => b.score - a.score);
 }
 const top = s => Math.max(...live(s).map(p => p.score));
 const low = s => Math.min(...live(s).map(p => p.score));
@@ -224,7 +245,8 @@ function close(s, now) {
   for (const p of live(s)) { const was = p.score; p.score = Math.max(0, p.score + (gain[p.id] || 0)); (res[p.id] ||= { c: null, ok: false, tags: [], out: true }).pts = p.score - was; }
   Object.assign(s, { phase: 'reveal', at: now, end: s.hold ? 0 : now + T.reveal, last: { res, first: order[0] || null, mv: type === 'mystery' ? s.mv : undefined } });
 }
-function finish(s, now) { Object.assign(s, { phase: 'podium', at: now, end: 0, done: true }); }
+// La classifica finale si congela: chi esce o arriva dopo non la cambia più
+function finish(s, now) { s.fin = { rank: ranking(s), teams: s.mode === 'teams' ? teamScores(s) : null }; Object.assign(s, { phase: 'podium', at: now, end: 0, done: true }); }
 
 function atkAnswer(s, p, c, now) {
   const a = s.atk[p.id], q = s.deck[a.i], ok = c === q.a;
@@ -310,7 +332,8 @@ export function act(s, id, a, now, R = Math.random) {
       s.emo[id] = { e: a.e, at: now }; return ok;
     case 'team': { // ognuno sceglie la propria squadra; chi ha creato la stanza può spostare tutti
       const q = a.id === undefined ? p : host && Object.hasOwn(s.players, a.id) && !s.players[a.id].left ? s.players[a.id] : null;
-      if (s.phase !== 'lobby' || !q || !Number.isInteger(a.team) || a.team < 0 || a.team >= s.nteams) return { err: 'Non ora' };
+      if (s.phase !== 'lobby' || !q || !Number.isInteger(a.team) || a.team < 0 || a.team >= s.nteams || (s.pub && q !== p)) return { err: 'Non ora' };
+      if (q.team !== a.team && sized(s) && count(s)[a.team] >= s.tsize) return { err: 'Squadra al completo' };
       q.team = a.team; return ok;
     }
     case 'skip': // avanti veloce: solo se c'è un unico umano
@@ -320,17 +343,26 @@ export function act(s, id, a, now, R = Math.random) {
       tick(s, now, R); return ok;
   }
   if (!host) return { err: 'Può farlo solo chi ha creato la stanza' };
+  if (s.pub && ['opts', 'kick', 'mix', 'end'].includes(a.t)) return { err: 'Nelle sfide pubbliche non si può' };
   switch (a.t) {
     case 'opts': {
       if (s.phase !== 'lobby') return { err: 'Partita in corso' };
       const o = { ...a.o }; delete o.pub; delete o.screen; delete o.hold;
-      if (o.mode && MODES[o.mode] && live(s).length > MODES[o.mode].max) return { err: 'Troppi giocatori per questa modalità' };
-      setOpts(s, o); for (const q of list(s)) if (q.team >= s.nteams) { const n = Array(s.nteams).fill(0); for (const x of live(s)) if (x !== q && x.team < s.nteams) n[x.team]++; q.team = n.indexOf(Math.min(...n)); } return ok;
+      const c = setOpts({ ...s }, o); if (live(s).length > maxOf(c)) return { err: sized(c) ? 'Siete in troppi per squadre così piccole' : 'Troppi giocatori per questa modalità' };
+      setOpts(s, o); balance(s); return ok;
     }
     case 'mix': { // squadre a caso, con lo stesso numero di giocatori (uno in più al massimo)
       if (s.phase !== 'lobby') return { err: 'Partita in corso' };
-      const ids = live(s).map(q => [R(), q]).sort((x, y) => x[0] - y[0]); ids.forEach(([, q], i) => { q.team = i % s.nteams; }); return ok;
+      mixTeams(s, R); return ok;
     }
+    case 'fill': // completa le squadre con le mascotte
+      if (s.phase !== 'lobby' || !sized(s)) return { err: 'Non ora' };
+      while (live(s).length < maxOf(s)) { const r = act(s, id, { t: 'bot' }, now, R); if (r.err) return { err: 'Le mascotte sono finite: servono altri giocatori' }; }
+      return ok;
+    case 'end': // partita finita prima del tempo: si va al podio con i punti di adesso
+      if (s.phase === 'podium') return ok; // conferma persa
+      if (s.phase === 'lobby') return { err: 'Non ora' };
+      s.cut = true; finish(s, now); return ok;
     case 'bot': {
       if (s.phase !== 'lobby') return { err: 'Partita in corso' };
       if (typeof a.m === 'string' && s.players['bot-' + a.m]) return ok; // conferma persa: è già in scena
@@ -357,7 +389,7 @@ const fogText = (s, now) => {
 };
 /** Vista pubblica: non contiene mai la risposta giusta prima della rivelazione. */
 export function view(s, now) {
-  const v = { code: s.code, v: s.v, no: s.no, now, phase: s.phase, at: s.at, end: s.end, host: s.host, mode: s.mode, rounds: s.plan ? s.plan.length : s.rounds, setR: s.rounds, wheel: s.wheel, cats: s.cats, diff: s.diff, nteams: s.nteams, screen: s.screen, pub: s.pub, hold: s.hold, i: s.i, type: s.type, mods: s.mods, emo: s.emo };
+  const v = { code: s.code, v: s.v, no: s.no, now, phase: s.phase, at: s.at, end: s.end, host: s.host, mode: s.mode, rounds: s.plan ? s.plan.length : s.rounds, setR: s.rounds, wheel: s.wheel, cats: s.cats, diff: s.diff, nteams: s.nteams, tsize: s.tsize || 0, max: maxOf(s), screen: s.screen, pub: s.pub, hold: s.hold, i: s.i, type: s.type, mods: s.mods, emo: s.emo };
   v.players = list(s).map(p => ({ id: p.id, name: p.name, av: p.av, bot: p.bot, team: p.team, score: p.score, streak: p.streak, ok: p.ok, tot: p.tot, best: p.best, alive: p.alive, rib: p.rib, left: p.left, away: !p.bot && now - p.seen > T.away }));
   if (s.phase === 'lobby') return v;
   v.rank = ranking(s); if (s.mode === 'teams') v.teams = teamScores(s);
@@ -386,6 +418,6 @@ export function mine(s, id) {
 export function summary(s, id) {
   const p = s.players[id]; if (!p || !s.done) return null;
   const rivals = s.n0 > 1, tm = s.mode === 'teams' && teamScores(s), rk = ranking(s), first = tm ? tm.filter(t => t.score === tm[0].score).map(t => t.t) : rk.filter(r => r.r === 1).map(r => r.id);
-  const up = first.includes(tm ? p.team : id) && (tm ? tm[0].score : p.score) > 0, won = rivals && up && first.length === 1, draw = rivals && up && first.length > 1;
+  const up = first.includes(tm ? p.team : id) && (tm ? tm[0].score : p.score) > 0, full = !s.cut || (s.mode !== 'attack' && s.plan && s.i * 2 >= s.plan.length), won = full && rivals && up && first.length === 1, draw = full && rivals && up && first.length > 1; // chiusa troppo presto: niente vittoria
   return { mode: s.mode, score: p.score, ok: p.ok, tot: p.tot, best: p.best, quick: p.quick, rib: p.ribWin, won, draw, rivals, wasLast: p.wasLast, cats: p.cats, online: s.h0 > 1 && !s.hold };
 }

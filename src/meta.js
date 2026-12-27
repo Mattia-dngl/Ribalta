@@ -40,7 +40,7 @@ export const MODES = {
   steal:   { n: 'Ruba i punti', d: 'Scegli chi derubare, poi rispondi bene.', min: 2, max: 12, rounds: 10 },
   mystery: { n: 'Mistero', d: 'Nessuno sa quanto vale la domanda.', min: 1, max: 12, rounds: 10 },
   duel:    { n: 'Testa a testa', d: 'Uno contro uno. In parità si va allo spareggio.', min: 2, max: 2, rounds: 7 },
-  teams:   { n: 'Battaglia a squadre', d: 'Conta la media della squadra.', min: 2, max: 12, rounds: 10, teams: true, wheel: true },
+  teams:   { n: 'Battaglia a squadre', d: 'Conta la media della squadra.', min: 2, max: 16, rounds: 10, teams: true, wheel: true },
   flip:    { n: 'Sottosopra', d: 'Vince chi sbaglia meglio. Serve essere originali.', min: 2, max: 12, rounds: 8 },
   fog:     { n: 'Nella nebbia', d: 'Domande che appaiono a pezzi.', min: 1, max: 12, rounds: 8 },
   risk:    { n: 'Tutto o niente', d: 'Parti con 1000 punti e li punti a ogni domanda.', min: 1, max: 12, rounds: 8 },

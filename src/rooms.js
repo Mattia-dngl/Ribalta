@@ -29,7 +29,7 @@ const read = () => {
   const set = obj(x.set), d = { set: { sfx: set.sfx !== false, music: set.music !== false, calm: !!set.calm }, seen: (Array.isArray(x.seen) ? x.seen : []).filter(i => typeof i === 'string' || typeof i === 'number'), recs: {}, p: fixProfile(x.p) };
   for (const k in obj(x.recs)) if (MODES[k]) d.recs[k] = num(x.recs[k]);
   d.done = (Array.isArray(x.done) ? x.done : []).filter(i => typeof i === 'string').slice(-20);
-  d.sid = typeof x.sid === 'string' ? x.sid : Math.random().toString(36).slice(2); d.tok = typeof x.tok === 'string' ? x.tok : null; d.room = typeof x.room === 'string' ? x.room : null;
+  d.sid = typeof x.sid === 'string' ? x.sid : Math.random().toString(36).slice(2); d.tok = typeof x.tok === 'string' ? x.tok : null; d.room = typeof x.room === 'string' ? x.room : null; d.join = typeof x.join === 'string' && /^[A-Z0-9]{4}$/.test(x.join) ? x.join : null; d.known = typeof x.known === 'string' ? cleanName(x.known) : '';
   if (Array.isArray(x.names) && x.names.every(n => n && CATS[n.m])) d.names = x.names.map(n => ({ name: cleanName(n.name), m: n.m }));
   const g = x.game; if (g && g.s && g.s.players && MODES[g.s.mode] && Array.isArray(g.humans) && g.humans.length && g.humans.every(h => g.s.players[h]) && Array.isArray(g.s.deck) && Array.isArray(g.s.plan) && Number.isFinite(g.t) && Date.now() - g.w < 216e5) d.game = g;
   return d;
@@ -159,7 +159,7 @@ export class OnlineRoom extends Base {
     super(); this.code = r.code; this.off = 0; this.best = 1e9; this.live = false; this.last = clock(); this.want = 0; this.take(r); this.id = this.me = r.pid; db.room = r.code; saveDb();
     this.vis = () => { if (!document.hidden) { this.best = 1e9; this.refresh(); } }; document.addEventListener('visibilitychange', this.vis);
     // Il canale avvisa solo che c'è una versione nuova: i dati arrivano sempre dal server, ognuno i suoi
-    socket().then(c => { if (!c || this.dead || !r.ch) return; this.ch = c.channel('room:' + r.ch); this.ch.on('broadcast', { event: 'v' }, m => { if (m.payload?.n > this.v.v) this.want = m.payload.n; }).subscribe(st => { this.live = st === 'SUBSCRIBED'; }); }).catch(() => {});
+    socket().then(c => { if (!c || this.dead || !r.ch) return; this.ch = c.channel('room:' + r.ch); this.ch.on('broadcast', { event: 'v' }, m => { if (m.payload?.n > this.v.v) this.want = m.payload.n; }).subscribe(st => { this.live = st === 'SUBSCRIBED'; if (this.live) this.refresh(); /* recupera gli avvisi persi prima dell'iscrizione */ }); }).catch(() => {});
     this.lag = 30 + Math.random() * 150; this.iv = setInterval(() => this.loop(), 60);
   }
   now() { return clock() + this.off; }

@@ -10,7 +10,7 @@ import { topModal, Btn, Logo, Ava, Purse, Bar, Modal, Toasts, Seg, toast, fmt } 
 import { audio, unlock, play } from './sound.js';
 import { call, db, saveDb, wipe, watch, roll, online, today, LocalRoom, OnlineRoom, cleanName, botNames } from './rooms.js';
 import { Game } from './game.jsx';
-import { OptionsForm } from './lobby.jsx';
+import { OptionsForm, sizes } from './lobby.jsx';
 import { TEAMS } from './meta.js';
 
 Object.assign(audio, { sfx: db.set.sfx, music: db.set.music });
@@ -30,6 +30,8 @@ function App() {
   const share = async (text, url) => { const t = text + (url ? '\n' + url : online ? '\n' + location.href.split('#')[0] : ''); try { if (online && navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e?.name === 'AbortError') return; } try { await navigator.clipboard.writeText(t); toast('Copiato: incollalo dove vuoi'); } catch { setSharing(t); } };
   const exit = () => { if (room && !room.local) call('leave', { code: room.code }); room?.close(); setRoom(null); setScr([{ n: 'home' }]); };
   const openRoom = async (f, a) => { if (busy) return; setBusy(true); const r = await api(f, a); setBusy(false); if (r.v) setRoom(new OnlineRoom(r)); else if (r.gone && a.code === db.room) { db.room = null; saveDb(); re(); } return r; };
+  // L'invito resta in memoria finché non si entra davvero: se cade la rete non si perde
+  const invited = async () => { const code = db.join, r = await openRoom('join', { code }); if (r && !r.net && db.join === code) { db.join = null; saveDb(); re(); } };
   const startLocal = async (o, sure) => {
     const { mode, opts, names, bots, lv } = o; if (busy) return; if ((!online || names) && db.game && !sure) return setOld(o);
     if (online && !names) return openRoom('solo', { mode, opts, bots, lv });
@@ -44,14 +46,14 @@ function App() {
     const h = () => { if (location.hash.startsWith('#g-') && !history.state) return; armed = false; if (nav.current()) arm(); };
     addEventListener('click', arm); addEventListener('popstate', h); return () => { removeEventListener('click', arm); removeEventListener('popstate', h); };
   }, []);
-  useEffect(() => { if (!online || !p || room) return; const m = location.hash.match(/^#g-([A-Z0-9]{4,6})$/i); if (m) { try { history.replaceState(null, '', location.href.split('#')[0]); } catch { location.hash = ''; } openRoom('join', { code: m[1].toUpperCase() }); } }, [!!p, room, location.hash]);
+  useEffect(() => { if (!online || room) return; const m = location.hash.match(/^#g-([A-Z0-9]{4})$/i); if (m) { try { history.replaceState(null, '', location.href.split('#')[0]); } catch { location.hash = ''; } db.join = m[1].toUpperCase(); saveDb(); if (!p) re(); } if (p && db.join) invited(); }, [!!p, room, location.hash]);
   useEffect(() => { addEventListener('hashchange', re); return () => removeEventListener('hashchange', re); }, []);
   useEffect(() => { document.documentElement.classList.toggle('calm', !!db.set.calm); });
   const resume = sv => { try { setRoom(new LocalRoom({ saved: sv })); } catch { db.game = null; saveDb(); re(); toast('Questa partita non si può riprendere'); } };
-  const X = { p, resume, go, back, tab, api, re, share, startLocal, openRoom, busy };
-  const S = { home: Home, modes: Modes, squadre: Squadre, setup: Setup, premi: Premi, camerino: Camerino, profilo: Profilo, regole: Regole, set: Settings, troupe: Troupe, board: Boards, amici: Friends, account: Account, code: Code }[cur.n];
+  const X = { p, invited, resume, go, back, tab, api, re, share, startLocal, openRoom, busy };
+  const S = { home: Home, modes: Modes, squadre: Squadre, setup: Setup, premi: Premi, camerino: Camerino, profilo: Profilo, regole: Regole, set: Settings, troupe: Troupe, board: Boards, amici: Friends, code: Code }[cur.n];
   return <>
-    {room ? <Game room={room} exit={exit} share={share} key={room} /> : !p ? <Welcome api={api} /> : <div class={'app s-' + cur.n} onClickCapture={guard}>
+    {room ? <Game room={room} exit={exit} share={share} key={room} /> : !p ? <Welcome api={api} re={re} /> : <div class={'app s-' + cur.n} onClickCapture={guard}>
       <div class="scr" key={cur.n + scr.length}><S {...X} a={cur} /></div>
       <nav aria-label="Principale">{[['home', 'play', 'Gioca'], ['premi', 'trophy', 'Premi'], ['camerino', 'hanger', 'Camerino'], ['profilo', 'user', 'Profilo']].map(([n, i, l]) => <button type="button" key={n} aria-current={scr[0].n === n ? 'page' : null} onClick={() => { play('tap'); viaNav.current = cur.n !== n || scr.length > 1; tab(n); }}><Icon n={i} /><span>{l}</span>{n === 'premi' && (p.day.last !== p.day.d || p.day.m.some(m => !m.done && m.v >= MISSIONS[m.id].goal)) && <i class="dot" aria-label="Premi da ritirare" />}</button>)}</nav></div>}
     {old && !room && <Modal title="Hai una partita in sospeso" onClose={() => setOld(null)}><p>Se ne cominci un'altra, quella vecchia si perde.</p><div class="row"><Btn k="pri" icon="play" onClick={() => { setOld(null); resume(db.game); }}>Riprendi quella</Btn><Btn onClick={() => { setOld(null); startLocal(old, true); }}>Comincia da capo</Btn></div></Modal>}
@@ -60,16 +62,32 @@ function App() {
 }
 const Top = ({ t, back, right }) => <header class="top">{back && <button type="button" class="round" aria-label="Indietro" onClick={back}><Icon n="back" /></button>}<h1>{t}</h1>{right}</header>;
 
-function Welcome({ api }) {
-  const [name, setName] = useState(''), [m, setM] = useState('cultura'), [login, setLogin] = useState(false), [busy, setBusy] = useState(false);
-  if (login) return <div class="app welcome"><div class="scr"><Account api={api} back={() => setLogin(false)} a={{ login: true }} /></div></div>;
+const Ideas = ({ list, pick }) => list?.length > 0 && <div class="ideas"><p class="small">Nomi liberi, toccane uno:</p><div class="chips">{list.map(n => <button type="button" class="chip" key={n} onClick={() => { play('tap'); pick(n); }}>{n}</button>)}</div></div>;
+/** Versione online: si entra solo registrati, con un nome che non ha nessun altro. */
+function Access({ re }) {
+  const [reg, setReg] = useState(!db.known), [name, setName] = useState(db.known || ''), [pw, setPw] = useState(''), [see, setSee] = useState(false), [m, setM] = useState('cultura'), [err, setErr] = useState(null), [busy, setBusy] = useState(false), code = db.join;
+  const send = async e => { e.preventDefault(); if (busy) return; setBusy(true); setErr(null); const r = await call(reg ? 'signup' : 'login', reg ? { name, pw, av: { m } } : { name, pw }); setBusy(false); if (r.err) return setErr(r); db.known = r.me.name; saveDb(); toast(reg ? `Benvenuto in teatro, ${r.me.name}!` : `Bentornato, ${r.me.name}!`); re(); };
+  return <div class="app welcome"><div class="scr"><div class="val"><Logo /></div><form class="card" onSubmit={send}>
+    {code && <p class="ribon"><Icon n="users" />Ti aspettano nella partita {code}: {reg ? 'registrati' : 'accedi'} ed entri subito.</p>}
+    <div class="seg"><div>{[[true, 'Registrati'], [false, 'Accedi']].map(([v, l]) => <button type="button" key={l} aria-pressed={reg === v} onClick={() => { play('tap'); setReg(v); setErr(null); }}>{l}</button>)}</div></div>
+    <h1>{reg ? 'Chi va in scena?' : 'Bentornato in scena'}</h1>
+    <label for="stage-name">Nome</label><input id="stage-name" maxLength={14} value={name} aria-invalid={!!err} onInput={e => { setName(e.currentTarget.value); setErr(null); }} placeholder="Per esempio: Elisa 01" autocomplete="username" autocapitalize="words" spellcheck={false} />
+    {err && <p class="err" role="alert">{err.err}{err.ideas ? ': esiste già un giocatore che si chiama così. Se sei tu, scegli Accedi.' : ''}</p>}{err?.ideas && <Ideas list={err.ideas} pick={n => { setName(n); setErr(null); }} />}
+    <label for="stage-pw">Password{reg && ', almeno 6 caratteri'}</label><div class="pw"><input id="stage-pw" type={see ? 'text' : 'password'} maxLength={72} value={pw} onInput={e => { setPw(e.currentTarget.value); if (!err?.ideas) setErr(null); }} autocomplete={reg ? 'new-password' : 'current-password'} autocapitalize="none" /><button type="button" onClick={() => setSee(!see)}>{see ? 'Nascondi' : 'Mostra'}</button></div>
+    {reg && <><p id="mascl">Scegli la tua mascotte</p><div class="pick" role="group" aria-labelledby="mascl">{CAT_IDS.map(c => <button type="button" key={c} aria-pressed={m === c} aria-label={CATS[c].m} style={{ '--k': CATS[c].c }} onClick={() => { play('tap'); setM(c); }}><Masc id={c} mood={m === c ? 'happy' : 'idle'} /></button>)}</div></>}
+    <button class="btn pri big" type="submit" disabled={busy || !cleanName(name) || pw.length < 6}><span>{busy ? 'Un attimo…' : reg ? 'Entra in teatro' : 'Accedi'}</span></button>
+    <p class="small">{reg ? 'Il nome è solo tuo: nessun altro potrà usarlo. Segnati la password: non chiediamo l\'e-mail, quindi non possiamo recuperarla.' : 'Usa il nome e la password con cui ti sei registrato.'}</p></form></div></div>;
+}
+function Welcome({ api, re }) {
+  const [name, setName] = useState(''), [m, setM] = useState('cultura'), [busy, setBusy] = useState(false);
+  if (online) return <Access re={re} />;
   return <div class="app welcome"><div class="scr"><div class="val"><Logo /></div><form class="card" onSubmit={async e => { e.preventDefault(); if (busy) return; setBusy(true); await api('guest', { name, av: { m } }); setBusy(false); }}>
     <h1>Chi va in scena?</h1><label for="stage-name">Il tuo nome d'arte</label><input id="stage-name" maxLength={14} value={name} onInput={e => setName(e.currentTarget.value)} placeholder="Per esempio: Vale" autocomplete="nickname" />
     <p id="mascl">Scegli la tua mascotte</p><div class="pick" role="group" aria-labelledby="mascl">{CAT_IDS.map(c => <button type="button" key={c} aria-pressed={m === c} aria-label={CATS[c].m} style={{ '--k': CATS[c].c }} onClick={() => { play('tap'); setM(c); }}><Masc id={c} mood={m === c ? 'happy' : 'idle'} /></button>)}</div>
     <p class="who1"><b>{CATS[m].m}</b> {CATS[m].job}</p>
-    <button class="btn pri big" type="submit" disabled={busy || !cleanName(name)}><span>Entra in teatro</span></button>{online && <Btn k="link" onClick={() => setLogin(true)}>Ho già un account</Btn>}</form></div></div>;
+    <button class="btn pri big" type="submit" disabled={busy || !cleanName(name)}><span>Entra in teatro</span></button></form></div></div>;
 }
-function Home({ p, go, tab, startLocal, openRoom, busy, resume }) {
+function Home({ p, go, tab, startLocal, openRoom, busy, resume, invited }) {
   const [happy, setHappy] = useState(''), lv = levelOf(p.xp), others = shuffle0(p.av.m), sv = db.game && Date.now() - db.game.w < 216e5 ? db.game : null;
   const [inv, setInv] = useState([]);
   useEffect(() => { if (!online) return; let on = true; const f = () => !document.hidden && call('invites').then(r => on && setInv(r.invites || [])); f(); const i = setInterval(f, 15000); return () => { on = false; clearInterval(i); }; }, []);
@@ -77,24 +95,31 @@ function Home({ p, go, tab, startLocal, openRoom, busy, resume }) {
     <button type="button" class="stage" aria-label="Le mascotte: conosci la compagnia" onClick={() => { if (happy) return go('troupe'); setHappy(1); play('right'); setTimeout(() => setHappy(''), 1800); }}><Masc id={others[0]} mood={happy ? 'laugh' : 'idle'} /><Masc id={p.av.m} hat={p.av.hat} mood="happy" dance={happy ? p.av.dance : ''} cls="lead1" /><Masc id={others[1]} mood={happy ? 'shock' : 'idle'} /></button>
     <div class="homeb">
       {inv.map(i => <Btn key={i.code} k="ink big" icon="users" onClick={() => openRoom('join', { code: i.code })}>{i.name} ti invita: entra</Btn>)}
+      {online && db.join && <Btn k="ink big" icon="users" disabled={busy} onClick={invited}>Entra nella partita {db.join}</Btn>}
       {online && db.room && <Btn k="ink big" icon="play" disabled={busy} onClick={() => openRoom('join', { code: db.room })}>Rientra nella partita {db.room}</Btn>}
       {sv && <Btn k="ink big" icon="play" onClick={() => { resume(sv); }}>Riprendi la partita</Btn>}
-      <Btn k="pri huge" icon="play" disabled={busy} onClick={() => startLocal({ mode: 'mix', opts: {}, bots: shuffle(botNames.filter(b => b !== p.av.m)).slice(0, 3), lv: 1 })}>Gioca subito</Btn><p class="hint">Gran Varietà contro tre mascotte</p>
-      {online && <><button type="button" class="tile sq" onClick={() => go('squadre')}><span class="sqm" aria-hidden="true">{['sport', 'cibo', 'gaming'].map((c, i) => <i key={c} style={{ '--k': TEAMS[i].c, '--i': i }}><Masc id={c} mood="happy" /></i>)}</span><b>Sfida a squadre</b><span>2 o 3 squadre, ognuno col suo telefono</span></button><div class="grid2"><button type="button" class="tile t-blu" onClick={() => go('modes', { k: 'quick' })}><Icon n="bolt" s={30} /><b>Sfida online</b><span>Avversari a caso</span></button><button type="button" class="tile t-ros" onClick={() => go('modes', { k: 'room' })}><Icon n="users" s={30} /><b>Crea stanza</b><span>Con codice e link</span></button><button type="button" class="tile t-ver" onClick={() => go('code')}><Icon n="phone" s={30} /><b>Ho un codice</b><span>Entra da un amico</span></button><button type="button" class="tile t-ara" onClick={() => go('modes', { k: 'screen' })}><Icon n="tv" s={30} /><b>Schermo grande</b><span>Telefoni come pulsantiere</span></button></div></>}
-      <div class="grid2"><button type="button" class="tile t-cre" onClick={() => go('modes', { k: 'solo' })}><Icon n="user" s={30} /><b>Scegli la modalità</b><span>Da solo o contro le mascotte</span></button><button type="button" class="tile t-cre" onClick={() => go('modes', { k: 'pass' })}><Icon n="phone" s={30} /><b>Passa il telefono</b><span>Da 2 a 8, stessa stanza</span></button></div>
+      {online ? <><button type="button" class="tile sq" onClick={() => go('squadre')}><SqArt /><b>Crea una sfida a squadre</b><span>Da 2 a 4 squadre, ognuno col suo telefono</span></button>
+        <Btn k="pri big" icon="phone" onClick={() => go('code')}>Ho il codice di una partita</Btn><p class="hint">Ogni partita ha il suo codice: ne potete giocare quante volete insieme.</p></> : <a class="tile sq link" href="https://mattia-dngl.github.io/Ribalta/" target="_blank" rel="noopener"><SqArt /><b>Sfida a squadre</b><span>Più telefoni nella stessa partita: si gioca sul sito</span></a>}
+      <h2 class="or">Altri modi di giocare</h2>
+      <Btn k={online ? 'big' : 'pri huge'} icon="play" disabled={busy} onClick={() => startLocal({ mode: 'mix', opts: {}, bots: shuffle(botNames.filter(b => b !== p.av.m)).slice(0, 3), lv: 1 })}>Gioca subito</Btn><p class="hint">Gran Varietà contro tre mascotte</p>
+      {online && <div class="grid2"><button type="button" class="tile t-blu" onClick={() => go('modes', { k: 'quick' })}><Icon n="bolt" s={30} /><b>Sfida online</b><span>Avversari a caso</span></button><button type="button" class="tile t-ros" onClick={() => go('modes', { k: 'room' })}><Icon n="users" s={30} /><b>Tutti contro tutti</b><span>Stanza con codice, senza squadre</span></button></div>}
+      <div class="grid2"><button type="button" class="tile t-cre" onClick={() => go('modes', { k: 'solo' })}><Icon n="user" s={30} /><b>Scegli la modalità</b><span>Da solo o contro le mascotte</span></button><button type="button" class="tile t-cre" onClick={() => go('modes', { k: 'pass' })}><Icon n="phone" s={30} /><b>Passa il telefono</b><span>Da 2 a 8, stessa stanza</span></button>{online && <button type="button" class="tile t-ara" onClick={() => go('modes', { k: 'screen' })}><Icon n="tv" s={30} /><b>Schermo grande</b><span>Telefoni come pulsantiere</span></button>}</div>
       <Btn k="link" icon="book" onClick={() => go('regole')}>Come si gioca</Btn>
     </div></>;
 }
+const SqArt = () => <span class="sqm" aria-hidden="true">{['sport', 'cibo', 'gaming'].map((c, i) => <i key={c} style={{ '--k': TEAMS[i].c, '--i': i }}><Masc id={c} mood="happy" /></i>)}</span>;
 const shuffle0 = m => { const o = CAT_IDS.filter(c => c !== m), d = +today().slice(-2); return [o[d % 9], o[(d + 4) % 9]]; };
 /** Creazione guidata di una sfida a squadre su più telefoni. */
 function Squadre({ back, go, openRoom, busy, p }) {
-  const [n, setN] = useState(2), [scr, setScr] = useState(false), ms = [p.av.m, ...CAT_IDS.filter(c => c !== p.av.m)];
+  const [n, setN0] = useState(2), [sz, setSz] = useState(0), setN = x => { setN0(x); if (sz * x > MODES.teams.max) setSz(0); }, [scr, setScr] = useState(false), ms = [p.av.m, ...CAT_IDS.filter(c => c !== p.av.m)];
   return <><Top t="Sfida a squadre" back={back} /><div class="setup sqs"><p class="lead">Crea la partita, manda il link o fai inquadrare il QR: ognuno entra col proprio telefono e sceglie la squadra.</p>
     <Seg label="Quante squadre?" value={n} onChange={setN} items={[[2, '2 squadre'], [3, '3 squadre'], [4, '4 squadre']]} />
+    <Seg label="Quanti giocatori per squadra?" value={sz} onChange={setSz} items={sizes(n)} />
+    <p class="small">{sz ? `Si parte quando ogni squadra ha ${sz} giocatori: ${n * sz} in tutto. Se manca qualcuno potete aggiungere le mascotte.` : 'Ogni squadra può avere un numero diverso di giocatori: conta la media.'}</p>
     <div class="arena" aria-hidden="true">{TEAMS.slice(0, n).map((t, i) => <div key={i} style={{ '--k': t.c, '--i': i }}><span><Masc id={ms[i * 2]} mood="happy" /><Masc id={ms[i * 2 + 1]} mood="laugh" /></span><b>{t.n}</b></div>)}</div>
     <Seg label="Dove leggete le domande?" value={scr} onChange={setScr} items={[[false, 'Su ogni telefono'], [true, 'Su uno schermo grande']]} />
     {scr && <p class="small">Apri il gioco su computer, tablet o TV e crea lì la partita: i telefoni diventano le pulsantiere.</p>}</div>
-    <div class="cta"><Btn k="pri big" icon="play" disabled={busy} onClick={() => openRoom('create', { mode: 'teams', opts: { nteams: n, screen: scr } })}>Crea la partita</Btn><Btn k="link" onClick={() => go('code')}>Ho già un codice</Btn></div></>;
+    <div class="cta"><Btn k="pri big" icon="play" disabled={busy} onClick={() => openRoom('create', { mode: 'teams', opts: { nteams: n, tsize: sz, screen: scr } })}>Crea la partita</Btn><Btn k="link" onClick={() => go('code')}>Ho già un codice</Btn></div></>;
 }
 const KT = { solo: 'Che spettacolo fai?', pass: 'Passa il telefono', quick: 'Sfida online', room: 'Crea una stanza', screen: 'Schermo grande' };
 const MM = { mix: 'cultura', classic: 'storia', fastest: 'sport', attack: 'gaming', sudden: 'cinema', double: 'musica', steal: 'attualita', mystery: 'scienza', duel: 'sport', teams: 'geografia', flip: 'cibo', fog: 'geografia', risk: 'cinema' };
@@ -140,15 +165,15 @@ function Camerino({ p, api }) {
       {it && <div class="buy"><p><b>{it.n}</b> {it.lv ? `Si sblocca al livello ${it.lv}.` : p.coins < it.p ? `Ti mancano ${fmt(it.p - p.coins)} gettoni.` : ''}</p>{!it.lv && <Btn k="pri" disabled={p.coins < it.p || pay} onClick={async () => { setPay(true); const r = await api('buy', { kind: t, id: sel }); if (!r.err) { play('coin'); await api('save', { av: { [t]: sel } }); setPrev(null); setGot(it.n); } setPay(false); }}>Compra <Coin s={18} />{it.p}</Btn>}</div>}{!it && got && <div class="buy" role="status"><p><b>{got}</b> è tuo!</p><Icon n="check" /></div>}</div></div></>;
 }
 function Profilo({ p, go, api }) {
-  const s = p.st, [ed, setEd] = useState(false), [n, setN] = useState(p.name), pc = s.tot ? Math.round(s.ok / s.tot * 100) : 0, recs = Object.entries(db.recs).filter(([k]) => MODES[k]);
+  const s = p.st, [ed, setEd] = useState(false), [n, setN] = useState(p.name), pc = s.tot ? Math.round(s.ok / s.tot * 100) : 0, recs = Object.entries(db.recs).filter(([k]) => MODES[k]), [er, setEr] = useState(null);
   return <><Top t="Profilo" right={<button type="button" class="round" aria-label="Impostazioni" onClick={() => go('set')}><Icon n="gear" /></button>} /><div class="cols">
-    <section class="card id"><Ava av={p.av} s={86} mood="happy" /><div><h2>{p.name}</h2><p>Livello {levelOf(p.xp)}{online && p.code ? `, codice amico ${p.code}` : ''}</p><Btn onClick={() => { setN(p.name); setEd(true); }}>Cambia nome</Btn></div></section>
-    {online && <section class="card"><Btn k="big" icon="users" onClick={() => go('amici')}>Amici</Btn><Btn k="big" icon="trophy" onClick={() => go('board')}>Classifiche</Btn>{!p.user ? <><p>Stai giocando come ospite: crea un account per ritrovare i progressi su altri telefoni.</p><Btn k="pri big" onClick={() => go('account')}>Crea account o accedi</Btn></> : <p>Account: <b>{p.user}</b></p>}</section>}
+    <section class="card id"><Ava av={p.av} s={86} mood="happy" /><div><h2>{p.name}</h2><p>Livello {levelOf(p.xp)}{online && p.code ? `, codice amico ${p.code}` : ''}</p><Btn onClick={() => { setN(p.name); setEr(null); setEd(true); }}>Cambia nome</Btn></div></section>
+    {online && <section class="card"><Btn k="big" icon="users" onClick={() => go('amici')}>Amici</Btn><Btn k="big" icon="trophy" onClick={() => go('board')}>Classifiche</Btn><p class="small">Per giocare da un altro telefono accedi con il nome {p.name} e la tua password.</p></section>}
     <section class="card"><h2>Statistiche</h2><dl class="stats">{[[s.g, 'partite'], [s.w, 'vittorie'], [pc + '%', 'risposte giuste'], [s.s, 'vittorie di fila'], [s.bs, 'miglior serie di vittorie'], [s.run, 'risposte giuste di fila'], [fmt(s.best), 'miglior punteggio'], [s.quick, 'risposte sotto i 3 secondi']].map(([a, b]) => <div key={b}><dt>{b}</dt><dd>{a}</dd></div>)}</dl></section>
     <section class="card"><h2>Quanto ne sai</h2>{s.tot ? <ul class="know">{CAT_IDS.map(c => { const [a, b] = s.cat[c] || [0, 0]; return <li key={c}><Masc id={c} mood={b && a / b >= .6 ? 'happy' : 'idle'} size={38} /><div><b>{CATS[c].n}</b><Bar v={a} max={b || 1} c={CATS[c].c} /></div><span>{b ? `${a}/${b}` : '0'}</span></li>; })}</ul> : <p>Gioca la prima partita: qui vedrai in che cosa sei forte.</p>}</section>
     {recs.length > 0 && <section class="card"><h2>Record su questo telefono</h2><dl class="recs">{recs.map(([k, v]) => <div key={k}><dt>{MODES[k].n}</dt><dd>{fmt(v)}</dd></div>)}</dl></section>}
     <Btn k="big" icon="users" onClick={() => go('troupe')}>La compagnia</Btn></div>
-    {ed && <Modal title="Nome d'arte" onClose={() => setEd(false)}><form onSubmit={async e => { e.preventDefault(); const r = await api('save', { name: n }); if (!r.err) setEd(false); }}><label for="new-name">Come ti chiami in cartellone</label><input id="new-name" maxLength={14} value={n} onInput={e => setN(e.currentTarget.value)} /><button class="btn pri big" type="submit" disabled={!cleanName(n)}><span>Salva</span></button></form></Modal>}</>;
+    {ed && <Modal title="Nome d'arte" onClose={() => setEd(false)}><form onSubmit={async e => { e.preventDefault(); const r = await call('save', { name: n }); if (r.err) return setEr(r); db.known = db.p.name; saveDb(); api('me'); setEd(false); }}><label for="new-name">Come ti chiami in cartellone</label><input id="new-name" maxLength={14} value={n} onInput={e => { setN(e.currentTarget.value); setEr(null); }} />{er && <p class="err" role="alert">{er.err}</p>}<Ideas list={er?.ideas} pick={x => { setN(x); setEr(null); }} />{online && <p class="small">È anche il nome con cui accedi.</p>}<button class="btn pri big" type="submit" disabled={!cleanName(n)}><span>Salva</span></button></form></Modal>}</>;
 }
 const Troupe = ({ back }) => { const [m, setM] = useState({}); return <><Top t="La compagnia" back={back} /><div class="troupe">{CAT_IDS.map(c => <button type="button" key={c} style={{ '--k': CATS[c].c }} onClick={() => { const o = ['happy', 'angry', 'laugh', 'sad', 'shock', 'idle']; const n = o[(o.indexOf(m[c] || 'idle') + 1) % 6]; play(n === 'sad' || n === 'angry' ? 'wrong' : 'tap'); setM({ ...m, [c]: n }); }}><Masc id={c} mood={m[c] || 'idle'} dance={m[c] === 'happy' ? 'salto' : ''} /><span><b>{CATS[c].m}</b><i>{CATS[c].n}</i><small>{m[c] === 'happy' || m[c] === 'laugh' ? `«${CATS[c].win}»` : m[c] === 'sad' || m[c] === 'angry' ? `«${CATS[c].lose}»` : CATS[c].job}</small></span></button>)}</div><p class="hint">Toccale per vedere come reagiscono.</p></>; };
 const Regole = ({ back }) => <><Top t="Come si gioca" back={back} /><div class="cols rules">
@@ -161,12 +186,12 @@ const Tog = ({ k, l, d, re }) => <label class="tog"><span><b>{l}</b><small>{d}</
 function Settings({ back, re, api, p, tab }) {
   const [del, setDel] = useState(false), fine = () => { wipe(); Object.assign(audio, { sfx: true, music: true }); setDel(false); tab('home'); };
   return <><Top t="Impostazioni" back={back} /><div class="cols"><section class="card"><Tog re={re} k="sfx" l="Effetti sonori" d="Campanelli, rullanti e vibrazione" /><Tog re={re} k="music" l="Musica" d="Giro di basso durante le domande" /><Tog re={re} k="calm" l="Meno movimento" d="Riduce le animazioni" /></section>
-    <section class="card"><h2>I tuoi dati</h2><p>{online ? 'Profilo e progressi sono salvati sul server del gioco. Non chiediamo e-mail né altri dati personali.' : 'Profilo e progressi sono salvati solo in questo browser: se cancelli i dati del browser si perdono.'}</p>{online && p.user && <Btn onClick={async () => { await call('logout'); fine(); }}>Esci dall'account</Btn>}<Btn onClick={() => setDel(true)}>Cancella tutto e ricomincia</Btn></section>
+    <section class="card"><h2>I tuoi dati</h2><p>{online ? 'Nome, password cifrata e progressi sono salvati sul server del gioco. Non chiediamo e-mail né altri dati personali.' : 'Profilo e progressi sono salvati solo in questo browser: se cancelli i dati del browser si perdono.'}</p>{online && <Btn onClick={async () => { const n = p.name; await call('logout'); fine(); db.known = n; saveDb(); re(); }}>Esci dall'account</Btn>}<Btn onClick={() => setDel(true)}>Cancella tutto e ricomincia</Btn></section>
     {!online && <section class="card"><h2>Partite online</h2><p>Questa versione gira in una pagina che non può collegarsi a un server. Qui giochi da solo, contro le mascotte o passandovi il telefono.</p></section>}</div>
     {del && <Modal title="Cancello tutto?" onClose={() => setDel(false)}><p>Perdi livello, gettoni, trofei e statistiche. Non si può annullare.</p><div class="row"><Btn onClick={() => setDel(false)}>No, tengo tutto</Btn><Btn k="pri" onClick={async () => { if (online) { const r = await api('delete'); if (r.err) return; } fine(); }}>Sì, cancella</Btn></div></Modal>}</>;
 }
 // ---- Solo versione online ----
-function Code({ back, openRoom, busy }) { const [c, setC] = useState(''); return <><Top t="Entra in una stanza" back={back} /><form class="card codef" onSubmit={e => { e.preventDefault(); openRoom('join', { code: c }); }}><label for="room-code">Codice della stanza</label><input id="room-code" value={c} maxLength={4} autocapitalize="characters" autocomplete="off" spellcheck={false} onInput={e => setC(e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="ABCD" /><button class="btn pri big" type="submit" disabled={busy || c.length < 4}><span>Entra</span></button></form></>; }
+function Code({ back, openRoom, busy }) { const [c, setC] = useState(''); return <><Top t="Entra in una stanza" back={back} /><form class="card codef" onSubmit={e => { e.preventDefault(); openRoom('join', { code: c }); }}><label for="room-code">Codice della stanza</label><input id="room-code" value={c} maxLength={12} autocapitalize="characters" autocomplete="off" spellcheck={false} onInput={e => setC(e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))} placeholder="ABCD" /><button class="btn pri big" type="submit" disabled={busy || c.length < 4}><span>Entra</span></button></form></>; }
 function Boards({ back, p }) {
   const [s, setS] = useState('week'), [r, setR] = useState(null);
   useEffect(() => { let on = true; setR(null); call('board', { scope: s }).then(x => on && setR(x)); return () => { on = false; }; }, [s]);
@@ -176,13 +201,6 @@ function Friends({ back, p, api, share }) {
   const [r, setR] = useState(null), [c, setC] = useState(''), load = () => call('friends').then(setR); useEffect(() => { load(); }, []);
   return <><Top t="Amici" back={back} /><div class="cols"><section class="card"><h2>Il tuo codice: {p.code}</h2><Btn icon="share" onClick={() => share(`Aggiungimi su Ribalta! Il mio codice amico è ${p.code}`)}>Condividi il codice</Btn><form onSubmit={async e => { e.preventDefault(); const x = await api('fadd', { code: c }); if (!x.err) { toast(x.msg); setC(''); load(); } }}><label for="friend-code">Codice di un amico</label><input id="friend-code" maxLength={6} value={c} autocomplete="off" onInput={e => setC(e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /><button class="btn pri" type="submit" disabled={c.length < 6}><span>Manda richiesta</span></button></form></section>
     <section class="card">{!r ? <p>Carico…</p> : r.err ? <><p>{r.err}</p><Btn onClick={load}>Riprova</Btn></> : <>{r.asks.length > 0 && <><h2>Richieste</h2><ul class="fr">{r.asks.map(f => <li key={f.id}><Ava av={f.av} /><b>{f.name}</b><Btn k="pri" onClick={async () => { await api('fok', { id: f.id, yes: true }); load(); }}>Accetta</Btn><button type="button" class="round" aria-label={'Rifiuta ' + f.name} onClick={async () => { await api('fok', { id: f.id, yes: false }); load(); }}><Icon n="x" /></button></li>)}</ul></>}<h2>I tuoi amici</h2>{r.friends.length ? <ul class="fr">{r.friends.map(f => <li key={f.id}><Ava av={f.av} /><b>{f.name}</b><small>Livello {f.lv}</small><button type="button" class="round" aria-label={'Togli ' + f.name} onClick={async () => { await api('fok', { id: f.id, yes: false }); load(); }}><Icon n="x" /></button></li>)}</ul> : <p>Nessuno, per ora. Scambiatevi il codice.</p>}</>}</section></div></>;
-}
-function Account({ back, api, p, a }) {
-  const [m, setM] = useState(a?.login ? 'login' : 'register'), [u, setU] = useState(''), [w, setW] = useState(''), [e1, setE] = useState(''), [busy, setBusy] = useState(false);
-  return <><Top t={m === 'login' ? 'Accedi' : 'Crea account'} back={back} /><form class="card codef" onSubmit={async e => { e.preventDefault(); if (busy) return; setBusy(true); setE(''); const r = await call(m, { user: u, pw: w }); setBusy(false); if (r.err) return setE(r.err); toast(m === 'login' ? 'Bentornato in teatro!' : 'Account creato!'); await api('me'); if (!a?.login) back(); }}>
-    <label for="acc-user">Nome utente</label><input id="acc-user" autocomplete="username" autocapitalize="none" maxLength={20} value={u} onInput={e => setU(e.currentTarget.value)} /><label for="acc-pw">Password{m === 'register' && ' (almeno 8 caratteri)'}</label><input id="acc-pw" type="password" autocomplete={m === 'login' ? 'current-password' : 'new-password'} maxLength={72} value={w} onInput={e => setW(e.currentTarget.value)} />
-    {e1 && <p class="err" role="alert">{e1}</p>}<button class="btn pri big" type="submit" disabled={busy || u.length < 3 || w.length < 8}><span>{m === 'login' ? 'Accedi' : 'Crea account'}</span></button>{m === 'register' && <p class="small">Tieni i progressi di adesso. Non chiediamo l'e-mail, quindi se dimentichi la password non possiamo recuperarla.</p>}
-    {p && <Btn k="link" onClick={() => { setM(m === 'login' ? 'register' : 'login'); setE(''); }}>{m === 'login' ? 'Non ho un account' : 'Ho già un account'}</Btn>}</form></>;
 }
 // Se qualcosa si rompe davvero, mai uno schermo bianco: si riparte da un pulsante
 class Net extends Component {

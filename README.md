@@ -2,11 +2,12 @@
 
 Il quiz che ribalta la classifica: dieci mascotte, tredici modalità, sfide a 2, 3 o 4 squadre con ognuno sul proprio telefono.
 
-**Gioca: https://mattia-dngl.github.io/ribalta/**
+**Gioca: https://mattia-dngl.github.io/Ribalta/**
 
 ## Com'è fatto
 
 - `src/`: interfaccia (Preact) e motore di gioco (`engine.js`, `meta.js`), usato anche dal server.
+- Per giocare ci si registra con un nome unico e una password; ogni partita ha il suo codice.
 - `server/api.js`: tutte le partite si giocano sul server, che tiene tempo, risposte e punteggi. Il telefono manda solo le azioni.
 - `server/schema.sql`: tabelle in uno schema privato, non leggibile con la chiave pubblica.
 - `supabase/functions/api/`: la funzione che espone il server.

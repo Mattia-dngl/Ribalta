@@ -1,6 +1,6 @@
 // Telefono in orizzontale come pulsantiera, con schermo grande
-import { chromium, errors } from './lib.mjs';
-const U = 'http://localhost:8787/', b = await chromium.launch(), mk = async (n, w, h) => { const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await c.newPage(); p.setDefaultTimeout(12000); p.er = errors(p); await p.goto(U); await p.fill('#stage-name', n); await p.click('text=Entra in teatro'); await p.waitForTimeout(500); return p; };
+import { chromium, errors, enter } from './lib.mjs';
+const U = 'http://localhost:8787/', b = await chromium.launch(), mk = async (n, w, h) => { const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await c.newPage(); p.setDefaultTimeout(12000); p.er = errors(p); await p.goto(U); await enter(p, n); await p.waitForTimeout(500); return p; };
 const tv = await mk('Schermo', 1280, 720), a = await mk('Anna', 844, 390), c = await mk('Bruno', 320, 568);
 await tv.click('text=Schermo grande'); await tv.waitForTimeout(500); await tv.click('.modes button >> nth=1'); const code = await tv.textContent('.code .big'); for (const p of [a, c]) { await p.goto(U + '#g-' + code); await p.waitForSelector('.lobby'); }
 await tv.waitForSelector('text=Bruno'); await tv.waitForTimeout(500); await tv.click('text=Via al sipario'); for (const p of [a, c]) { await p.waitForSelector('.ph-question'); await p.waitForTimeout(400); const r = await p.evaluate(() => [[...document.querySelectorAll('.ans button')].map(x => x.getBoundingClientRect().bottom | 0), document.querySelector('.lights').getBoundingClientRect().top | 0]); console.log(Math.max(...r[0]) <= r[1] + 1 ? 'ok' : 'NO', JSON.stringify(r)); }

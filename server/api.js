@@ -29,7 +29,7 @@ export function makeApi(sql) {
   const who = async tok => {
     if (typeof tok !== 'string' || tok.length !== 64) throw new Fail('Accesso scaduto: rientra in teatro', { code401: true });
     const [p] = await sql`select p.*, s.seen < now() - interval '12 hours' as stale from app.sessions s join app.players p on p.id = s.pid where s.hash = ${await sha(tok)}`;
-    if (!p) throw new Fail('Accesso scaduto: rientra in teatro', { code401: true });
+    if (!p || !p.username) throw new Fail('Accesso scaduto: rientra in teatro', { code401: true });
     if (p.stale) { await sql`update app.sessions set seen = now() where hash = ${await sha(tok)}`; await sql`update app.players set seen = now() where id = ${p.id}`; }
     return p;
   };
@@ -46,6 +46,7 @@ export function makeApi(sql) {
     return ch;
   }
   async function begin(t, s, now) {
+    if (s.pub && E.lone(s)) E.mixTeams(s, R);
     const [h] = await t`select seenq from app.players where id = ${s.host}`; const deck = E.pickDeck(pool.filter(q => !solo(q)), s, (h?.seenq || []).slice().reverse(), R), err = E.start(s, deck, now, R);
     if (err) return err;
     const ids = deck.slice(0, s.plan.length).map(q => q.id), hu = E.list(s).filter(p => !p.bot).map(p => p.id).sort();
@@ -68,7 +69,7 @@ export function makeApi(sql) {
     const run = async t => {
       const [r] = await t`select state from app.rooms where code = ${code} for update`;
       if (!r) throw new Fail(member ? 'Questa stanza non esiste più' : 'Nessuna stanza con questo codice', { gone: true });
-      const s = r.state; now = Math.max(now, s.at); let ch = sweep(s, now);
+      const s = r.state; if (s.phase === 'closed') throw new Fail(member ? 'La partita è finita: la stanza è stata chiusa' : 'Questa partita è finita: fatti dare il codice nuovo', { gone: true }); now = Math.max(now, s.at); let ch = sweep(s, now);
       if (s.tv === pid) s.tvAt = now;
       if (member && (!s.players[pid] || s.players[pid].left) && !(s.screen && s.tv === pid)) { if (ch) await save(t, s, true); return { err: 'Non sei più in questa stanza', gone: true }; }
       const me = s.players[pid], idle = me && now - me.seen > 4000; let tvIdle = false; if (me) me.seen = now; else if (s.tv === pid) tvIdle = true;
@@ -99,29 +100,43 @@ export function makeApi(sql) {
     }
     throw new Fail('Teatro pieno: riprova tra poco');
   }
-  const okOpts = o => { o = o && typeof o === 'object' ? o : {}; return { rounds: o.rounds, cats: Array.isArray(o.cats) ? o.cats : [], diff: o.diff, wheel: o.wheel, nteams: o.nteams }; };
+  const okOpts = o => { o = o && typeof o === 'object' ? o : {}; return { rounds: o.rounds, cats: Array.isArray(o.cats) ? o.cats : [], diff: o.diff, wheel: o.wheel, nteams: o.nteams, tsize: o.tsize }; };
+
+  const key = n => str(n, 40).normalize('NFKC').toLowerCase().replace(/[ _.'-]/g, '');
+  const pass = w => { w = str(w); if (w.length < 6 || new TextEncoder().encode(w).length > 72) throw new Fail('La password deve avere almeno 6 caratteri'); return w; };
+  /** Nomi liberi simili a quello già preso: Elisa 01, Elisa 27, Elisa 2008. */
+  const ideas = async n => {
+    const base = n.replace(/[ _.'-]*\d+$/, '').slice(0, 9).trim() || n.slice(0, 9).trim(), two = () => String(1 + Math.floor(R() * 98)).padStart(2, '0'), c = [`${base} 01`, `${base} ${two()}`, `${base} ${two()}`, `${base} ${1970 + Math.floor(R() * 45)}`, `${base} ${2000 + Math.floor(R() * 27)}`];
+    const no = new Set((await sql`select username from app.players where username in ${sql(c.map(key))}`).map(r => r.username)); return [...new Set(c)].filter(x => !no.has(key(x))).slice(0, 3);
+  };
 
   const F = {
-    async guest(b, _, ip) {
-      await limit('g' + ip, 150, 600); const name = cleanName(b.name); if (!name) throw new Fail('Scegli un altro nome');
+    // Il nome d'arte è anche il nome per accedere: unico, senza badare a maiuscole, spazi e punteggiatura
+    async signup(b, _, ip) {
+      await limit('r' + ip, 60, 3600); const name = cleanName(b.name), u = key(name), w = pass(b.pw); if (!u) throw new Fail('Scegli un altro nome');
       const pr = newProfile(name); setAvatar(pr, b.av || {});
-      for (let k = 0; k < 5; k++) { const [p] = await sql`insert into app.players (code, name, profile) values (${rnd(6)}, ${name}, ${sql.json(pr)}) on conflict (code) do nothing returning *`; if (p) return { tok: await session(p.id), ...await edit(p.id, () => {}) }; }
-      throw new Fail('Riprova tra poco');
+      const [old] = await sql`select id, pw = extensions.crypt(${w}, pw) as same from app.players where username = ${u}`;
+      if (old) { await limit('l' + ip + u, 10, 600); await limit('u' + u, 40, 600); }
+      if (old?.same) return { tok: await session(old.id), ...await edit(old.id, () => {}) }; // conferma persa in rete: è già registrato
+      if (!old) for (let k = 0; k < 5; k++) {
+        const [p] = await sql`insert into app.players (code, name, profile, username, pw) values (${rnd(6)}, ${name}, ${sql.json(pr)}, ${u}, extensions.crypt(${w}, extensions.gen_salt('bf', 10))) on conflict do nothing returning id`;
+        if (p) return { tok: await session(p.id), ...await edit(p.id, () => {}) };
+        if ((await sql`select 1 from app.players where username = ${u}`).length) break;
+      }
+      throw new Fail('Nome già preso', { ideas: await ideas(name) });
     },
     async login(b, _, ip) {
-      const u = str(b.user, 20).toLowerCase(); await limit('l' + ip + u, 10, 600); await limit('l' + ip, 60, 600); await limit('u' + u, 40, 600);
-      const [p] = await sql`select id from app.players where username = ${u} and pw = extensions.crypt(${str(b.pw)}, pw)`; if (!p) throw new Fail('Nome utente o password sbagliati');
+      const u = key(str(b.name, 40)); await limit('l' + ip + u, 10, 600); await limit('l' + ip, 60, 600); await limit('u' + u, 40, 600);
+      const [p] = await sql`select id from app.players where username = ${u} and pw = extensions.crypt(${str(b.pw)}, pw)`; if (!p) throw new Fail('Nome o password sbagliati');
       return { tok: await session(p.id), ...await edit(p.id, () => {}) };
-    },
-    async register(b, p, ip) {
-      await limit('r' + ip, 20, 3600); const u = str(b.user).toLowerCase(), w = str(b.pw);
-      if (p.username) { const [same] = await sql`select 1 from app.players where id = ${p.id} and username = ${u} and pw = extensions.crypt(${w}, pw)`; if (same) return edit(p.id, () => {}); throw new Fail('Hai già un account'); } if (!/^[a-z0-9_.]{3,20}$/.test(u) || bad(u)) throw new Fail('Nome utente: da 3 a 20 lettere, numeri, punto o trattino basso'); if (w.length < 8 || new TextEncoder().encode(w).length > 72) throw new Fail('La password deve avere da 8 a 72 caratteri');
-      try { await sql`update app.players set username = ${u}, pw = extensions.crypt(${w}, extensions.gen_salt('bf', 10)) where id = ${p.id} and username is null`; } catch (e) { if (e.code === '23505') throw new Fail('Nome utente già preso'); throw e; }
-      return edit(p.id, () => {});
     },
     async logout(b) { await sql`delete from app.sessions where hash = ${await sha(String(b.tok))}`; return {}; },
     me: (_, p) => edit(p.id, () => {}),
-    save: (b, p) => { const n = b.name !== undefined ? cleanName(b.name) : null; if (n === '') throw new Fail('Scegli un altro nome'); return edit(p.id, x => { if (n) { x.name = n; x.profile.name = n; } if (b.av && typeof b.av === 'object') setAvatar(x.profile, b.av); }); },
+    async save(b, p) {
+      const n = b.name !== undefined ? cleanName(b.name) : null; if (n !== null && !key(n)) throw new Fail('Scegli un altro nome');
+      if (n) try { await sql`update app.players set username = ${key(n)} where id = ${p.id}`; } catch (e) { if (e.code === '23505') throw new Fail('Nome già preso', { ideas: await ideas(n) }); throw e; }
+      return edit(p.id, x => { if (n) { x.name = n; x.profile.name = n; } if (b.av && typeof b.av === 'object') setAvatar(x.profile, b.av); });
+    },
     buy: (b, p) => edit(p.id, x => buy(x.profile, str(b.kind), str(b.id))),
     mission: (b, p) => edit(p.id, x => { claimMission(x.profile, str(b.id)); }),
     daily: (_, p) => edit(p.id, x => { claimDaily(x.profile, day()); }),
@@ -148,6 +163,7 @@ export function makeApi(sql) {
     act: (b, p, _, now) => room(b.code, p.id, now, async (s, t, now) => {
       const a = b.a && typeof b.a === 'object' ? b.a : {}; for (const k in a) if (k !== 'o' && a[k] && typeof a[k] === 'object') return { out: { err: 'Richiesta non valida' } };
       if (a.t === 'start') { if (s.host !== p.id) return { out: { err: 'Può farlo solo chi ha creato la stanza' } }; if (s.phase !== 'lobby') return s.phase === 'podium' ? { out: { err: 'Partita finita' } } : {}; /* conferma persa: è già partita */ s.end = 0; const e = await begin(t, s, now); return e ? { out: { err: e } } : { ch: true }; }
+      if (a.t === 'close') { if (s.host !== p.id || s.pub) return { out: { err: 'Può farlo solo chi ha creato la stanza' } }; if (!['lobby', 'podium'].includes(s.phase)) return { out: { err: 'Prima termina la partita' } }; await settle(t, s); s.phase = 'closed'; return { ch: true }; }
       delete a.ms; const r = E.act(s, p.id, a, now, R); if (r.err !== undefined) return { out: { err: r.err } }; sweep(s, now); return { ch: a.t !== 'ping', out: r.r ? { r: r.r } : {} };
     }),
     leave: (b, p, _, now) => room(b.code, p.id, now, s => { if (s.tv === p.id) { s.tv = null; s.host = null; s.screen = false; E.fixHost(s, now); } else E.leave(s, p.id, now); return { ch: true }; }).then(() => ({})),
@@ -157,7 +173,7 @@ export function makeApi(sql) {
 
     async board(b, p) {
       const all = b.scope === 'all', fr = b.scope === 'friends';
-      const rows = await sql`with t as (select pid, sum(pts)::bigint pts from app.scores where ${all ? sql`true` : sql`week = date_trunc('week', now() at time zone 'Europe/Rome')::date`} ${fr ? sql`and (pid = ${p.id} or pid in (select case when a = ${p.id} then b else a end from app.friends where ok and (a = ${p.id} or b = ${p.id})))` : sql``} group by pid), r as (select pid, pts, rank() over (order by pts desc)::int r from t) select r.r, r.pts::float8 pts, p.id, p.name, p.profile->'av' av from r join app.players p on p.id = r.pid where r.r <= 50 or r.pid = ${p.id} order by r.r, p.name limit 60`;
+      const rows = await sql`with t as (select pid, sum(pts)::bigint pts from app.scores where ${all ? sql`true` : sql`week = date_trunc('week', now() at time zone 'Europe/Rome')::date`} ${fr ? sql`and (pid = ${p.id} or pid in (select case when a = ${p.id} then b else a end from app.friends where ok and (a = ${p.id} or b = ${p.id})))` : sql``} group by pid), r as (select pid, pts, rank() over (order by pts desc)::int r from t) select r.r, r.pts::float8 pts, p.id, p.name, p.profile->'av' av from r join app.players p on p.id = r.pid and p.username is not null where r.r <= 50 or r.pid = ${p.id} order by r.r, p.name limit 60`;
       return { rows: rows.map(x => ({ ...x, me: x.id === p.id })) };
     },
     async friends(_, p) {
@@ -180,7 +196,7 @@ export function makeApi(sql) {
     },
     async invites(_, p) { return { invites: await sql`select i.code, i.name from app.invites i join app.rooms r using (code) where i.pid = ${p.id} and r.phase = 'lobby' and i.at > now() - interval '10 minutes' order by i.at desc limit 3` }; },
   };
-  const OPEN = new Set(['guest', 'login']), bucket = new Map();
+  const OPEN = new Set(['signup', 'login']), bucket = new Map();
   return async function handle(b, ip, now = Date.now()) {
     try {
       if (!b || typeof b !== 'object' || typeof b.f !== 'string' || !Object.hasOwn(F, b.f)) return { err: 'Richiesta non valida' };
